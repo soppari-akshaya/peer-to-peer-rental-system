@@ -1,0 +1,60 @@
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f8fafc;
+}
+
+.navbar {
+    background: #172554;
+    padding: 18px 0;
+}
+
+.hero-section {
+    padding: 120px 20px;
+    background: linear-gradient(135deg, #eff6ff, #dbeafe);
+}
+
+.hero-section h1 {
+    font-size: 48px;
+    font-weight: 700;
+    color: #172554;
+    margin-bottom: 20px;
+}
+
+.hero-section p {
+    color: #475569;
+    font-size: 18px;
+    margin-bottom: 30px;
+}
+
+.hero-section .btn-primary {
+    background: #2563eb;
+    border: none;
+    padding: 12px 30px;
+}
+
+.auth-page {
+    background: linear-gradient(135deg, #eff6ff, #dbeafe);
+}
+
+.auth-page .card {
+    border-radius: 15px;
+}
+
+.auth-page .form-control,
+.auth-page .form-select {
+    padding: 11px;
+    border-radius: 8px;
+}
+
+.auth-page .btn-primary {
+    background-color: #2563eb;
+    border: none;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.auth-page .btn-primary:hover {
+    background-color: #1d4ed8;
+}

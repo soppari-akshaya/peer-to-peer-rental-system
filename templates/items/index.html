@@ -1,0 +1,221 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}
+    {% if selected_category %}{{ selected_category.name }} Rentals{% else %}Browse Marketplace{% endif %} | RentEase
+{% endblock %}
+{% block page_title %}Browse Marketplace{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">
+            {% if selected_category %}
+                <i class="bi {{ selected_category.icon }} text-primary me-2"></i> {{ selected_category.name }}
+            {% elif current_filters.q %}
+                Search: "{{ current_filters.q }}"
+            {% else %}
+                Peer-to-Peer Rental Catalog
+            {% endif %}
+        </h3>
+        <p class="text-muted small mb-0">Showing <strong class="text-dark">{{ pagination.total }}</strong> verified rental listings</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Sidebar Filters -->
+    <div class="col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0 text-dark">
+                    <i class="bi bi-funnel me-1 text-primary"></i> Filters
+                </h6>
+                <a href="{{ url_for('items.index') }}" class="text-danger small text-decoration-none fw-semibold">
+                    <i class="bi bi-arrow-counterclockwise"></i> Clear
+                </a>
+            </div>
+
+            <form method="GET" action="{{ url_for('items.index') }}" id="filterForm">
+                {% if current_filters.sort %}
+                    <input type="hidden" name="sort" value="{{ current_filters.sort }}">
+                {% endif %}
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Search Keywords</label>
+                    <input type="text" name="q" class="form-control form-control-sm" placeholder="Item name, brand..." value="{{ current_filters.q }}">
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Category</label>
+                    <select name="category" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="all">All Categories</option>
+                        {% for cat in categories %}
+                            <option value="{{ cat.slug }}" {% if current_filters.category == cat.slug %}selected{% endif %}>
+                                {{ cat.name }} ({{ cat.items.count() }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Location / Hyderabad Area</label>
+                    <select name="location" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="all">All India Locations</option>
+                        <optgroup label="Hyderabad Localities (Primary)">
+                            {% for loc in hyderabad_localities %}
+                                <option value="{{ loc }}" {% if current_filters.location == loc %}selected{% endif %}>
+                                    {{ loc }}, Hyderabad
+                                </option>
+                            {% endfor %}
+                        </optgroup>
+                        <optgroup label="Indian Cities">
+                            {% for city in cities %}
+                                <option value="{{ city }}" {% if current_filters.location == city %}selected{% endif %}>
+                                    {{ city }}
+                                </option>
+                            {% endfor %}
+                        </optgroup>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Daily Price (₹)</label>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <input type="number" name="min_price" class="form-control form-control-sm" placeholder="Min ₹" value="{{ current_filters.min_price or '' }}" min="0">
+                        </div>
+                        <div class="col-6">
+                            <input type="number" name="max_price" class="form-control form-control-sm" placeholder="Max ₹" value="{{ current_filters.max_price or '' }}" min="0">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Condition</label>
+                    <select name="condition" class="form-select form-select-sm">
+                        <option value="all">Any Condition</option>
+                        <option value="Brand New" {% if current_filters.condition == 'Brand New' %}selected{% endif %}>Brand New</option>
+                        <option value="Like New" {% if current_filters.condition == 'Like New' %}selected{% endif %}>Like New</option>
+                        <option value="Good" {% if current_filters.condition == 'Good' %}selected{% endif %}>Good</option>
+                        <option value="Fair" {% if current_filters.condition == 'Fair' %}selected{% endif %}>Fair</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Availability</label>
+                    <div class="d-flex flex-column gap-1 small">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="availability" id="avail-all" value="all" {% if current_filters.availability == 'all' %}checked{% endif %}>
+                            <label class="form-check-label" for="avail-all">All Items</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="availability" id="avail-avail" value="available" {% if current_filters.availability == 'available' %}checked{% endif %}>
+                            <label class="form-check-label text-success fw-semibold" for="avail-avail">Available Now</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small fw-bold">Minimum Rating</label>
+                    <select name="min_rating" class="form-select form-select-sm">
+                        <option value="">Any Rating</option>
+                        <option value="4.8" {% if current_filters.min_rating == 4.8 %}selected{% endif %}>4.8 ★ &amp; above</option>
+                        <option value="4.5" {% if current_filters.min_rating == 4.5 %}selected{% endif %}>4.5 ★ &amp; above</option>
+                        <option value="4.0" {% if current_filters.min_rating == 4.0 %}selected{% endif %}>4.0 ★ &amp; above</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold" style="background-color: #2563EB; border: none;">
+                    <i class="bi bi-funnel me-1"></i> Apply Filters
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Marketplace Catalog Grid -->
+    <div class="col-lg-9">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 p-3 bg-white rounded-3 shadow-sm border">
+            <div class="d-flex flex-wrap align-items-center gap-2 small">
+                <span class="fw-semibold text-dark">Active Filters:</span>
+                {% if current_filters.q %}
+                    <span class="badge bg-light text-secondary border">Search: "{{ current_filters.q }}"</span>
+                {% endif %}
+                {% if selected_category %}
+                    <span class="badge bg-primary text-white">{{ selected_category.name }}</span>
+                {% endif %}
+                {% if current_filters.location and current_filters.location != 'all' %}
+                    <span class="badge bg-light text-secondary border"><i class="bi bi-geo-alt text-danger"></i> {{ current_filters.location }}</span>
+                {% endif %}
+                {% if not current_filters.q and not selected_category and (not current_filters.location or current_filters.location == 'all') %}
+                    <span class="text-muted">All listings</span>
+                {% endif %}
+            </div>
+
+            <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
+                <label for="sort-select" class="small text-muted fw-semibold mb-0 text-nowrap">Sort by:</label>
+                <select id="sort-select" class="form-select form-select-sm" style="width: auto;" onchange="updateSort(this.value)">
+                    <option value="newest" {% if current_filters.sort == 'newest' %}selected{% endif %}>Newest First</option>
+                    <option value="price_asc" {% if current_filters.sort == 'price_asc' %}selected{% endif %}>Price: Low to High</option>
+                    <option value="price_desc" {% if current_filters.sort == 'price_desc' %}selected{% endif %}>Price: High to Low</option>
+                    <option value="rating" {% if current_filters.sort == 'rating' %}selected{% endif %}>Highest Rated</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            {% for item in items %}
+                {% include "items/_item_card.html" %}
+            {% else %}
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm rounded-4 p-5 text-center my-4 bg-white">
+                        <i class="bi bi-search fs-1 text-primary opacity-50"></i>
+                        <h5 class="fw-bold text-dark mt-3">No Matching Rentals Found</h5>
+                        <p class="text-muted small mx-auto mb-3" style="max-width: 440px;">
+                            Try adjusting your search keywords, changing the location, or clearing active filters.
+                        </p>
+                        <div>
+                            <a href="{{ url_for('items.index') }}" class="btn btn-primary btn-sm px-4" style="background-color: #2563EB; border: none;">Clear All Filters</a>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        {% if pagination.pages > 1 %}
+            <div class="d-flex justify-content-center mt-4">
+                <nav aria-label="Catalog Page Navigation">
+                    <ul class="pagination shadow-sm">
+                        {% if pagination.has_prev %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('items.index', page=pagination.prev_num, **current_filters) }}">Previous</a>
+                            </li>
+                        {% endif %}
+                        {% for p in pagination.iter_pages() %}
+                            {% if p %}
+                                <li class="page-item {% if p == pagination.page %}active{% endif %}">
+                                    <a class="page-link" href="{{ url_for('items.index', page=p, **current_filters) }}">{{ p }}</a>
+                                </li>
+                            {% endif %}
+                        {% endfor %}
+                        {% if pagination.has_next %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('items.index', page=pagination.next_num, **current_filters) }}">Next</a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function updateSort(val) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('sort', val);
+    url.searchParams.set('page', 1);
+    window.location.href = url.toString();
+}
+</script>
+{% endblock %}

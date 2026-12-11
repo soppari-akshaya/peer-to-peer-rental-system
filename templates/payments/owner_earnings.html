@@ -1,0 +1,63 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Owner Earnings | RentEase{% endblock %}
+{% block page_title %}Earnings Overview{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Total Rental Earnings</div>
+            <h3 class="fw-bold text-success mb-0">{{ total_earnings|inr }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">This Month's Earnings</div>
+            <h3 class="fw-bold text-primary mb-0">{{ monthly_earnings|inr }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Pending Payments</div>
+            <h3 class="fw-bold text-warning mb-0">{{ pending_earnings|inr }}</h3>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="card-header bg-white border-bottom py-3">
+        <h6 class="fw-bold mb-0">Earnings Transaction Ledger</h6>
+    </div>
+    {% if payments %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Txn ID</th>
+                        <th>Item</th>
+                        <th>Renter</th>
+                        <th>Rental Earnings</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ p.transaction_id }}</td>
+                            <td>{{ p.booking.item.title }}</td>
+                            <td>{{ p.payer.username }}</td>
+                            <td class="fw-bold text-success">{{ p.rental_amount|inr }}</td>
+                            <td><span class="badge border {{ p.status_badge_class }}">{{ p.status }}</span></td>
+                            <td>{{ (p.paid_at or p.created_at)|date_in }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="p-5 text-center text-muted small">No earnings recorded yet.</div>
+    {% endif %}
+</div>
+{% endblock %}

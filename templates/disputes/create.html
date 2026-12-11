@@ -1,0 +1,65 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Raise Dispute | RentEase{% endblock %}
+{% block page_title %}Report Rental Issue{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <h4 class="fw-bold text-dark mb-1">Raise a Dispute / Report Issue</h4>
+            <p class="text-muted small mb-4">Provide accurate details and optional photo evidence for administrator review.</p>
+
+            {% if bookings %}
+                <form method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">Select Booking</label>
+                        <select name="booking_id" class="form-select" required>
+                            {% for b in bookings %}
+                                <option value="{{ b.id }}" {% if selected_booking_id == b.id %}selected{% endif %}>
+                                    #BK-{{ b.id }} — {{ b.item.title }} ({{ b.start_date|date_in }} to {{ b.end_date|date_in }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">Issue Category</label>
+                        <select name="category" class="form-select" required>
+                            <option value="Damaged Item">Damaged Item</option>
+                            <option value="Missing Item">Missing Item / Accessories</option>
+                            <option value="Late Return">Late Return</option>
+                            <option value="Payment Issue">Payment / Deposit Issue</option>
+                            <option value="Booking Issue">Booking Handover Issue</option>
+                            <option value="Misleading Listing">Misleading Listing</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">Detailed Description</label>
+                        <textarea name="description" class="form-control" rows="4" required placeholder="Explain what happened clearly..."></textarea>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold small">Supporting Photo Evidence (Optional)</label>
+                        <input type="file" name="evidence_image" class="form-control" accept="image/png,image/jpeg,image/webp">
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+                        <a href="{{ url_for(current_user.get_dashboard_url()) }}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-danger px-4 fw-semibold">Submit Dispute</button>
+                    </div>
+                </form>
+            {% else %}
+                <div class="text-center py-4">
+                    <p class="text-muted small mb-3">You don't have any bookings to raise a dispute against.</p>
+                    <a href="{{ url_for(current_user.get_dashboard_url()) }}" class="btn btn-primary btn-sm">Back to Dashboard</a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

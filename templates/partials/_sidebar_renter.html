@@ -1,0 +1,42 @@
+<div class="sidebar-section-label">Renter Menu</div>
+<a href="{{ url_for('users.renter_dashboard') }}" class="sidebar-link {% if request.endpoint == 'users.renter_dashboard' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-speedometer2"></i> Dashboard</span>
+</a>
+<a href="{{ url_for('items.index') }}" class="sidebar-link {% if request.endpoint in ['items.index', 'items.details', 'items.book_item'] %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-search"></i> Browse Items</span>
+</a>
+<a href="{{ url_for('bookings.renter_bookings') }}" class="sidebar-link {% if request.endpoint == 'bookings.renter_bookings' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-calendar-check"></i> My Bookings</span>
+</a>
+<a href="{{ url_for('users.wishlist') }}" class="sidebar-link {% if request.endpoint == 'users.wishlist' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-heart"></i> Wishlist</span>
+</a>
+<a href="{{ url_for('chat.inbox') }}" class="sidebar-link {% if request.blueprint == 'chat' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-chat-dots"></i> Messages</span>
+    {% if unread_messages_count > 0 %}
+        <span class="badge bg-primary rounded-pill">{{ unread_messages_count }}</span>
+    {% endif %}
+</a>
+<a href="{{ url_for('payments.renter_payments') }}" class="sidebar-link {% if request.blueprint == 'payments' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-credit-card"></i> Payments</span>
+</a>
+<a href="{{ url_for('bookings.renter_history') }}" class="sidebar-link {% if request.endpoint == 'bookings.renter_history' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-clock-history"></i> Rental History</span>
+</a>
+<a href="{{ url_for('notifications.index') }}" class="sidebar-link {% if request.blueprint == 'notifications' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-bell"></i> Notifications</span>
+    {% if unread_notifications_count > 0 %}
+        <span class="badge bg-danger rounded-pill">{{ unread_notifications_count }}</span>
+    {% endif %}
+</a>
+<a href="{{ url_for('disputes.renter_disputes') }}" class="sidebar-link {% if request.blueprint == 'disputes' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-exclamation-triangle"></i> Disputes</span>
+</a>
+
+<div class="sidebar-section-label mt-2">Account</div>
+<a href="{{ url_for('users.profile') }}" class="sidebar-link {% if request.endpoint in ['users.profile', 'users.edit_profile', 'users.change_password'] %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-person-circle"></i> My Profile</span>
+</a>
+<a href="{{ url_for('auth.logout') }}" class="sidebar-link text-danger-emphasis">
+    <span class="sidebar-link-main text-warning"><i class="bi bi-box-arrow-right"></i> Logout</span>
+</a>

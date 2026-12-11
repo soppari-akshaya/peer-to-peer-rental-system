@@ -1,0 +1,61 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Disputes | RentEase Renter{% endblock %}
+{% block page_title %}My Disputes{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">Disputes &amp; Issue Resolution</h3>
+        <p class="text-muted small mb-0">Report issues with damaged items, late returns, or payments and track resolution.</p>
+    </div>
+    <a href="{{ url_for('disputes.create_dispute') }}" class="btn btn-danger btn-sm px-3 fw-semibold">
+        <i class="bi bi-exclamation-triangle me-1"></i> Raise Dispute
+    </a>
+</div>
+
+{% if disputes %}
+    <div class="row g-3">
+        {% for d in disputes %}
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                        <div>
+                            <span class="badge border {{ d.status_badge_class }} me-2">{{ d.status }}</span>
+                            <strong class="text-dark">#DSP-{{ d.id }} &bull; {{ d.category }}</strong>
+                            <span class="text-muted small ms-2">Booking #BK-{{ d.booking_id }} ({{ d.booking.item.title }})</span>
+                        </div>
+                        <small class="text-muted">{{ d.created_at|date_in }}</small>
+                    </div>
+                    <p class="text-secondary small mb-2">{{ d.description }}</p>
+
+                    {% if d.evidence_image %}
+                        <div class="mb-2">
+                            <a href="{{ url_for('static', filename='uploads/disputes/' + d.evidence_image) }}" target="_blank" class="small text-primary text-decoration-none">
+                                <i class="bi bi-image me-1"></i> View Evidence Attachment
+                            </a>
+                        </div>
+                    {% endif %}
+
+                    {% if d.owner_response %}
+                        <div class="p-2 bg-light rounded border small mb-2">
+                            <strong>Owner Response:</strong> {{ d.owner_response }}
+                        </div>
+                    {% endif %}
+                    {% if d.admin_notes %}
+                        <div class="p-2 bg-primary-subtle rounded border small">
+                            <strong>Admin Resolution Note:</strong> {{ d.admin_notes }}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-shield-check fs-1 text-success opacity-50"></i>
+        <h5 class="fw-bold mt-3">No Disputes Raised</h5>
+        <p class="text-muted small mb-0">If you encounter any issues with a booking, you can report them here.</p>
+    </div>
+{% endif %}
+{% endblock %}

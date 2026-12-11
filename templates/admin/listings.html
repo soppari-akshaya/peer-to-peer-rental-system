@@ -1,0 +1,39 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Manage Listings | RentEase Admin{% endblock %}
+{% block page_title %}All Marketplace Listings{% endblock %}
+
+{% block content %}
+<h4 class="fw-bold mb-4">All Marketplace Listings ({{ items|length }})</h4>
+<div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr><th class="ps-4">Item</th><th>Owner</th><th>Category</th><th>Daily Rate</th><th>Status</th><th class="text-end pe-4">Action</th></tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                    <tr>
+                        <td class="ps-4">
+                            <div class="fw-bold">{{ item.title }}</div>
+                            <div class="text-muted" style="font-size:0.75rem;">{{ item.location }}</div>
+                        </td>
+                        <td>{{ item.owner.username if item.owner else '—' }}</td>
+                        <td>{{ item.category_ref.name if item.category_ref else 'Other' }}</td>
+                        <td class="fw-bold text-primary">{{ item.formatted_daily_price }}</td>
+                        <td>{% if item.is_available %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Inactive</span>{% endif %}</td>
+                        <td class="text-end pe-4">
+                            <div class="d-inline-flex gap-1">
+                                <a href="{{ url_for('items.details', item_id=item.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                                <form method="POST" action="{{ url_for('admin.remove_listing', item_id=item.id) }}" onsubmit="return confirm('Remove this listing?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Remove</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

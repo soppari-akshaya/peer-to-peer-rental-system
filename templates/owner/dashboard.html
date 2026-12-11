@@ -1,0 +1,198 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Owner Dashboard | RentEase{% endblock %}
+{% block page_title %}Owner Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">Welcome, {{ current_user.username }}!</h3>
+        <p class="text-muted small mb-0">Manage your listed gear, approve booking requests, and track your rental income.</p>
+    </div>
+    <a href="{{ url_for('items.create_item') }}" class="btn btn-primary btn-sm px-3 py-2 fw-semibold" style="background-color: #2563EB; border: none;">
+        <i class="bi bi-plus-circle me-1"></i> Add New Rental Item
+    </a>
+</div>
+
+<!-- 6 Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold mb-1">Total Listed Items</div>
+            <h3 class="fw-bold text-dark mb-0">{{ stats.total_listed_items }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold mb-1">Active Listings</div>
+            <h3 class="fw-bold text-primary mb-0">{{ stats.active_listings }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold mb-1">Payment Pending</div>
+            <h3 class="fw-bold text-warning mb-0">{{ stats.payment_pending_count }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold mb-1">Confirmed Bookings</div>
+            <h3 class="fw-bold text-info-emphasis mb-0">{{ stats.confirmed_bookings }}</h3>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold mb-1">Rental Earnings</div>
+            <h3 class="fw-bold text-success mb-0">{{ stats.total_earnings|inr }}</h3>
+            <div class="text-muted" style="font-size: 0.72rem;">Excludes deposits</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold mb-1">Pending / Deposits</div>
+            <h3 class="fw-bold text-secondary mb-0">{{ stats.pending_payments|inr }}</h3>
+            <div class="text-muted" style="font-size: 0.72rem;">Deposits held: {{ stats.held_deposits|inr }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Recent Bookings & Payment Status -->
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-inbox text-primary me-2"></i>Recent Bookings</h6>
+                <a href="{{ url_for('bookings.owner_bookings') }}" class="small text-primary text-decoration-none fw-semibold">Manage All &rarr;</a>
+            </div>
+            <div class="card-body p-0">
+                {% if recent_bookings_list %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Item &amp; Renter</th>
+                                    <th>Dates</th>
+                                    <th>Rental &amp; Deposit</th>
+                                    <th>Status</th>
+                                    <th class="text-end pe-3">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for b in recent_bookings_list %}
+                                    <tr>
+                                        <td class="ps-3">
+                                            <div class="fw-semibold text-dark">{{ b.item.title }}</div>
+                                            <div class="text-muted" style="font-size: 0.75rem;">Renter: {{ b.renter.username }}</div>
+                                        </td>
+                                        <td>{{ b.start_date|date_in }} – {{ b.end_date|date_in }}</td>
+                                        <td>
+                                            <div class="fw-bold text-primary">{{ b.rental_amount|inr }}</div>
+                                            <div class="text-muted" style="font-size: 0.72rem;">Deposit: {{ b.security_deposit|inr }}</div>
+                                        </td>
+                                        <td><span class="badge border {{ b.status_badge_class }}">{{ b.display_status }}</span></td>
+                                        <td class="text-end pe-3">
+                                            <a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5 px-3">
+                        <i class="bi bi-calendar-check fs-1 text-primary opacity-50"></i>
+                        <h6 class="fw-bold mt-2 mb-1">No Bookings Yet</h6>
+                        <p class="text-muted small mb-0">New renter bookings and payment statuses will appear here.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Upcoming Pickups & Returns -->
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-calendar3 text-primary me-2"></i>Upcoming Pickups &amp; Returns</h6>
+                <a href="{{ url_for('bookings.owner_calendar') }}" class="small text-primary text-decoration-none fw-semibold">Calendar &rarr;</a>
+            </div>
+            <div class="card-body">
+                {% if upcoming_schedule %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for s in upcoming_schedule %}
+                            <a href="{{ url_for('bookings.detail', booking_id=s.id) }}" class="p-2 rounded-3 bg-light border text-decoration-none text-dark d-block">
+                                <div class="d-flex justify-content-between small fw-bold">
+                                    <span class="text-truncate me-2">{{ s.item.title }}</span>
+                                    <span class="badge border {{ s.status_badge_class }}">{{ s.status }}</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.76rem;">
+                                    Renter: {{ s.renter.username }} &bull; {{ s.start_date|date_in }} to {{ s.end_date|date_in }}
+                                </div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted small mb-0">No upcoming pickups or returns scheduled.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- My Listed Items Snapshot -->
+<div class="card border-0 shadow-sm rounded-4 bg-white">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-box-seam text-primary me-2"></i>Your Recent Listings</h6>
+        <a href="{{ url_for('items.owner_listings') }}" class="small text-primary text-decoration-none fw-semibold">Manage Listings &rarr;</a>
+    </div>
+    <div class="card-body p-0">
+        {% if recent_listings %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Item</th>
+                            <th>Category</th>
+                            <th>Daily Rate</th>
+                            <th>Status</th>
+                            <th class="text-end pe-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in recent_listings %}
+                            <tr>
+                                <td class="ps-3">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <img src="{{ item.get_image() }}" alt="" class="rounded" style="width: 40px; height: 40px; object-fit: cover;">
+                                        <span class="fw-semibold text-dark">{{ item.title }}</span>
+                                    </div>
+                                </td>
+                                <td>{{ item.category_ref.name if item.category_ref else 'Other' }}</td>
+                                <td class="fw-bold text-primary">{{ item.formatted_daily_price }}</td>
+                                <td>
+                                    {% if item.is_available %}
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary border">Inactive</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end pe-3">
+                                    <a href="{{ url_for('items.edit_item', item_id=item.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Edit</a>
+                                    <a href="{{ url_for('items.details', item_id=item.id) }}" class="btn btn-light btn-sm py-0 px-2 border">View</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="text-center py-5">
+                <i class="bi bi-box-seam fs-1 text-muted opacity-50"></i>
+                <h6 class="fw-bold mt-2 mb-1">No Items Listed Yet</h6>
+                <p class="text-muted small mb-3">List your first item and start earning from local renters.</p>
+                <a href="{{ url_for('items.create_item') }}" class="btn btn-primary btn-sm px-3" style="background-color: #2563EB; border: none;">Add New Item</a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

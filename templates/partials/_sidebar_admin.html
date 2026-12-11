@@ -1,0 +1,36 @@
+<div class="sidebar-section-label">Admin Console</div>
+<a href="{{ url_for('admin.dashboard') }}" class="sidebar-link {% if request.endpoint == 'admin.dashboard' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-speedometer2"></i> Overview</span>
+</a>
+<a href="{{ url_for('admin.users_list') }}" class="sidebar-link {% if request.endpoint == 'admin.users_list' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-people"></i> Users</span>
+</a>
+<a href="{{ url_for('admin.listings_list') }}" class="sidebar-link {% if request.endpoint == 'admin.listings_list' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-box-seam"></i> Listings</span>
+</a>
+<a href="{{ url_for('admin.categories_list') }}" class="sidebar-link {% if request.endpoint == 'admin.categories_list' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-tags"></i> Categories</span>
+</a>
+<a href="{{ url_for('admin.bookings_list') }}" class="sidebar-link {% if request.endpoint == 'admin.bookings_list' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-calendar-check"></i> Bookings</span>
+</a>
+<a href="{{ url_for('admin.payments_list') }}" class="sidebar-link {% if request.endpoint == 'admin.payments_list' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-credit-card"></i> Payments</span>
+</a>
+<a href="{{ url_for('admin.disputes_list') }}" class="sidebar-link {% if request.endpoint == 'admin.disputes_list' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-exclamation-octagon"></i> Disputes</span>
+</a>
+<a href="{{ url_for('notifications.index') }}" class="sidebar-link {% if request.blueprint == 'notifications' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-bell"></i> Notifications</span>
+    {% if unread_notifications_count > 0 %}
+        <span class="badge bg-danger rounded-pill">{{ unread_notifications_count }}</span>
+    {% endif %}
+</a>
+
+<div class="sidebar-section-label mt-2">Account</div>
+<a href="{{ url_for('users.profile') }}" class="sidebar-link {% if request.endpoint in ['users.profile', 'users.edit_profile', 'users.change_password'] %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-person-circle"></i> My Profile</span>
+</a>
+<a href="{{ url_for('auth.logout') }}" class="sidebar-link">
+    <span class="sidebar-link-main text-warning"><i class="bi bi-box-arrow-right"></i> Logout</span>
+</a>

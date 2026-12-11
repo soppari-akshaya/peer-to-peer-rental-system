@@ -1,0 +1,106 @@
+{% extends "dashboard_base.html" %}
+{% block title %}All Payments | RentEase Admin{% endblock %}
+{% block page_title %}Payment Records{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">All Payment, Deposit &amp; Refund Transactions ({{ payments|length }})</h4>
+        <p class="text-muted small mb-0">Security deposits are tracked separately and excluded from rental revenue.</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        {% for st in ["All", "Successful", "Not Initiated", "Pending", "Failed", "Refund Pending", "Refunded", "Cancelled"] %}
+            <a href="{{ url_for('admin.payments_list', status=st) }}" class="btn btn-sm rounded-pill {% if status_filter == st %}btn-primary{% else %}btn-outline-secondary{% endif %}">{{ st }}</a>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Total Transactions</div>
+            <h3 class="fw-bold text-dark mb-0">{{ summary.total_transactions }}</h3>
+            <div class="small text-muted">{{ summary.successful_count }} Paid &bull; {{ summary.failed_count }} Failed &bull; {{ summary.pending_count }} Pending</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Rental Revenue (Excl. Deposits)</div>
+            <h3 class="fw-bold text-success mb-0">{{ summary.total_rental_revenue|inr }}</h3>
+            <div class="small text-muted">{{ summary.successful_count }} verified bookings</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Security Deposits Collected</div>
+            <h3 class="fw-bold text-primary mb-0">{{ summary.total_deposits_collected|inr }}</h3>
+            <div class="small text-muted">{{ summary.deposits_held|inr }} currently held</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Refund Transactions</div>
+            <h3 class="fw-bold text-info-emphasis mb-0">{{ summary.refund_count }}</h3>
+            <div class="small text-muted">{{ summary.total_refunded_amount|inr }} total refunded</div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th class="ps-4">Txn &amp; Booking</th>
+                    <th>Item &amp; Parties</th>
+                    <th>Razorpay Order / Payment</th>
+                    <th>Rental</th>
+                    <th>Deposit</th>
+                    <th>Total</th>
+                    <th>Payment Status</th>
+                    <th>Deposit / Refund</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in payments %}
+                    <tr>
+                        <td class="ps-4">
+                            <div class="fw-bold">{{ p.transaction_id }}</div>
+                            <div class="text-muted" style="font-size: 0.72rem;">Booking #RNT-{{ p.booking_id }}</div>
+                            <div class="text-muted" style="font-size: 0.72rem;">{{ p.created_at|datetime_ist }}</div>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-dark">{{ p.booking.item.title if p.booking and p.booking.item else 'Item' }}</div>
+                            <div class="text-muted" style="font-size: 0.72rem;">{{ p.payer.username }} &rarr; {{ p.payee.username }}</div>
+                        </td>
+                        <td style="font-size: 0.75rem;">
+                            {% if p.gateway_order_id %}<div><span class="text-muted">Ord:</span> <code>{{ p.gateway_order_id }}</code></div>{% endif %}
+                            {% if p.gateway_payment_id %}<div><span class="text-muted">Pay:</span> <code>{{ p.gateway_payment_id }}</code></div>{% endif %}
+                            {% if not p.gateway_order_id and not p.gateway_payment_id %}<span class="text-muted">{{ p.payment_method }}</span>{% endif %}
+                        </td>
+                        <td>{{ p.rental_amount|inr }}</td>
+                        <td>{{ p.security_deposit|inr }}</td>
+                        <td class="fw-bold text-primary">{{ p.total_amount|inr }}</td>
+                        <td>
+                            <span class="badge border {{ p.status_badge_class }}">{{ p.status }}</span>
+                            {% if p.failure_reason %}
+                                <div class="text-danger mt-1" style="font-size: 0.72rem;">{{ p.failure_reason }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge border {{ p.deposit_badge_class }}">{{ p.deposit_status }}</span>
+                            {% if p.refund_id %}
+                                <div class="text-success mt-1" style="font-size: 0.72rem;">Refund: <code>{{ p.refund_id }}</code> ({{ p.refund_amount|inr }})</div>
+                            {% elif p.refund_amount and p.refund_amount > 0 %}
+                                <div class="text-success mt-1" style="font-size: 0.72rem;">Refunded {{ p.refund_amount|inr }}</div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="8" class="text-center py-4 text-muted">No payments recorded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

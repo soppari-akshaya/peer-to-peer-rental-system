@@ -1,0 +1,123 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Payments &amp; Security Deposits | RentEase{% endblock %}
+{% block page_title %}Payments &amp; Security Deposits{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Deposits Collected / Pending Refund</div>
+            <h3 class="fw-bold text-primary mb-0">{{ held_total|inr }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Deposits Refunded</div>
+            <h3 class="fw-bold text-success mb-0">{{ refunded_total|inr }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Damage Deductions / Withheld</div>
+            <h3 class="fw-bold text-danger mb-0">{{ deducted_total|inr }}</h3>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="card-header bg-white border-bottom py-3">
+        <h6 class="fw-bold mb-0">Security Deposit &amp; Razorpay Payment History</h6>
+    </div>
+    {% if payments %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Booking / Item</th>
+                        <th>Renter</th>
+                        <th>Order &amp; Payment ID</th>
+                        <th>Rental</th>
+                        <th>Deposit</th>
+                        <th>Payment Status</th>
+                        <th>Deposit / Refund Status</th>
+                        <th class="text-end pe-4">Manage Deposit</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                        <tr>
+                            <td class="ps-4">
+                                <div class="fw-semibold">#BK-{{ p.booking_id }} &bull; {{ p.booking.item.title }}</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">{{ (p.paid_at or p.created_at)|date_in }}</div>
+                            </td>
+                            <td>{{ p.payer.username }}</td>
+                            <td>
+                                <div class="text-muted" style="font-size: 0.72rem;">Ord: <code>{{ p.gateway_order_id or '—' }}</code></div>
+                                <div class="text-muted" style="font-size: 0.72rem;">Pay: <code>{{ p.gateway_payment_id or p.transaction_id }}</code></div>
+                            </td>
+                            <td>{{ p.rental_amount|inr }}</td>
+                            <td class="fw-bold">{{ p.security_deposit|inr }}</td>
+                            <td><span class="badge border {{ p.status_badge_class }}">{{ p.status }}</span></td>
+                            <td>
+                                <span class="badge border {{ p.deposit_badge_class }}">{{ p.deposit_status }}</span>
+                                {% if p.refund_id %}
+                                    <div class="text-success" style="font-size: 0.7rem;">Rfnd: <code>{{ p.refund_id }}</code></div>
+                                {% endif %}
+                                {% if p.deduction_reason %}
+                                    <div class="text-danger" style="font-size: 0.72rem;">{{ p.deduction_reason }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-4">
+                                {% if p.status == 'Successful' and p.deposit_status in ['Collected', 'Held', 'Pending Refund', 'Refund Pending'] and p.security_deposit > 0 %}
+                                    <div class="d-inline-flex gap-1">
+                                        <form method="POST" action="{{ url_for('payments.update_deposit', payment_id=p.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="deposit_action" value="refund_full">
+                                            <button type="submit" class="btn btn-success btn-sm py-0 px-2">Refund Full</button>
+                                        </form>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" data-bs-toggle="modal" data-bs-target="#deductModal{{ p.id }}">
+                                            Deduct
+                                        </button>
+                                    </div>
+
+                                    <!-- Deduction Modal -->
+                                    <div class="modal fade text-start" id="deductModal{{ p.id }}" tabindex="-1">
+                                        <div class="modal-dialog modal-sm">
+                                            <form method="POST" action="{{ url_for('payments.update_deposit', payment_id=p.id) }}" class="modal-content">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <input type="hidden" name="deposit_action" value="deduct">
+                                                <div class="modal-header">
+                                                    <h6 class="modal-title fw-bold">Deposit Deduction</h6>
+                                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                </div>
+                                                <div class="modal-body">
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">Amount (Max {{ p.security_deposit|inr }})</label>
+                                                        <input type="number" step="0.01" min="1" max="{{ p.security_deposit }}" name="deduction_amount" class="form-control form-control-sm" required>
+                                                    </div>
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">Reason</label>
+                                                        <textarea name="deduction_reason" class="form-control form-control-sm" rows="2" required placeholder="Explain damage or late return"></textarea>
+                                                    </div>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="submit" class="btn btn-danger btn-sm w-100">Confirm Deduction</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="p-5 text-center text-muted small">No deposits or payments found.</div>
+    {% endif %}
+</div>
+{% endblock %}

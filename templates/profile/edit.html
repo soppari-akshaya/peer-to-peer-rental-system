@@ -1,0 +1,122 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Edit Profile | RentEase{% endblock %}
+{% block page_title %}Edit Profile{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h4 class="fw-bold mb-1">Edit Profile</h4>
+                    <p class="text-muted small mb-0">Update your personal details and avatar.</p>
+                </div>
+                <a href="{{ url_for('users.profile') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> Back
+                </a>
+            </div>
+
+            <form method="POST" enctype="multipart/form-data" novalidate>
+                {{ form.hidden_tag() }}
+
+                <div class="d-flex align-items-center gap-3 mb-4 p-3 bg-light rounded-3">
+                    <div id="avatar-preview-box">
+                        {% if user.profile_image and user.profile_image != 'default_avatar.png' %}
+                            <img id="avatar-preview-img"
+                                 src="{{ url_for('static', filename='uploads/avatars/' + user.profile_image) }}"
+                                 alt="Avatar"
+                                 class="rounded-circle shadow-sm"
+                                 style="width: 72px; height: 72px; object-fit: cover;">
+                        {% else %}
+                            <div id="avatar-preview-fallback"
+                                 class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                                 style="width: 72px; height: 72px; font-size: 1.75rem;">
+                                {{ user.username[0]|upper }}
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="flex-grow-1">
+                        <label for="avatar-file-input" class="form-label mb-1">Profile Photo</label>
+                        {{ form.avatar(class="form-control form-control-sm" + (" is-invalid" if form.avatar.errors else ""), id="avatar-file-input") }}
+                        <small class="text-muted d-block mt-1">JPG, PNG, or WebP. Max 5MB.</small>
+                        {% for error in form.avatar.errors %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="username" class="form-label">Full Name</label>
+                        {{ form.username(class="form-control" + (" is-invalid" if form.username.errors else ""), id="username") }}
+                        {% for error in form.username.errors %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="phone_number" class="form-label">Phone Number</label>
+                        {{ form.phone_number(class="form-control" + (" is-invalid" if form.phone_number.errors else ""), id="phone_number") }}
+                        {% for error in form.phone_number.errors %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="email" class="form-label">Email Address</label>
+                        {{ form.email(class="form-control" + (" is-invalid" if form.email.errors else ""), id="email") }}
+                        {% for error in form.email.errors %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="location" class="form-label">City / Locality (India)</label>
+                        {{ form.location(class="form-control" + (" is-invalid" if form.location.errors else ""), id="location", placeholder="e.g. Madhapur, Hyderabad - 500081") }}
+                        {% for error in form.location.errors %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-12">
+                        <label for="bio" class="form-label">About Me (Bio)</label>
+                        {{ form.bio(class="form-control" + (" is-invalid" if form.bio.errors else ""), id="bio", rows="3") }}
+                        {% for error in form.bio.errors %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary px-4" style="background-color: #2563EB; border: none;">
+                        <i class="bi bi-check-lg me-1"></i> Save Changes
+                    </button>
+                    <a href="{{ url_for('users.profile') }}" class="btn btn-outline-secondary px-3">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const fileInput = document.getElementById("avatar-file-input");
+    if (fileInput) {
+        fileInput.addEventListener("change", (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const previewBox = document.getElementById("avatar-preview-box");
+                    previewBox.innerHTML = `<img src="${event.target.result}" alt="Preview" class="rounded-circle shadow-sm" style="width: 72px; height: 72px; object-fit: cover;">`;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

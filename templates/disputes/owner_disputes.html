@@ -1,0 +1,68 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Disputes | RentEase Owner{% endblock %}
+{% block page_title %}Disputes &amp; Claims{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">Disputes &amp; Claims</h3>
+        <p class="text-muted small mb-0">Respond to disputes raised by renters or report damage claims.</p>
+    </div>
+    <a href="{{ url_for('disputes.create_dispute') }}" class="btn btn-outline-danger btn-sm px-3 fw-semibold">
+        <i class="bi bi-exclamation-triangle me-1"></i> Report Issue
+    </a>
+</div>
+
+{% if disputes %}
+    <div class="row g-3">
+        {% for d in disputes %}
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                        <div>
+                            <span class="badge border {{ d.status_badge_class }} me-2">{{ d.status }}</span>
+                            <strong class="text-dark">#DSP-{{ d.id }} &bull; {{ d.category }}</strong>
+                            <span class="text-muted small ms-2">Booking #BK-{{ d.booking_id }} ({{ d.booking.item.title }})</span>
+                        </div>
+                        <small class="text-muted">Reported by {{ d.reporter.username }} &bull; {{ d.created_at|date_in }}</small>
+                    </div>
+                    <p class="text-secondary small mb-3">{{ d.description }}</p>
+
+                    {% if d.evidence_image %}
+                        <div class="mb-3">
+                            <a href="{{ url_for('static', filename='uploads/disputes/' + d.evidence_image) }}" target="_blank" class="small text-primary text-decoration-none">
+                                <i class="bi bi-image me-1"></i> View Submitted Evidence
+                            </a>
+                        </div>
+                    {% endif %}
+
+                    {% if d.owner_response %}
+                        <div class="p-2 bg-light rounded border small mb-2">
+                            <strong>Your Response:</strong> {{ d.owner_response }}
+                        </div>
+                    {% elif d.status in ['Open', 'Under Review'] %}
+                        <form method="POST" action="{{ url_for('disputes.respond_dispute', dispute_id=d.id) }}" class="d-flex gap-2">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="text" name="owner_response" class="form-control form-control-sm" placeholder="Enter your response or resolution proposal..." required>
+                            <button type="submit" class="btn btn-primary btn-sm text-nowrap">Submit Response</button>
+                        </form>
+                    {% endif %}
+
+                    {% if d.admin_notes %}
+                        <div class="p-2 bg-primary-subtle rounded border small mt-2">
+                            <strong>Admin Resolution Note:</strong> {{ d.admin_notes }}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-shield-check fs-1 text-success opacity-50"></i>
+        <h5 class="fw-bold mt-3">No Open Disputes</h5>
+        <p class="text-muted small mb-0">Any rental issues or damage reports will appear here.</p>
+    </div>
+{% endif %}
+{% endblock %}

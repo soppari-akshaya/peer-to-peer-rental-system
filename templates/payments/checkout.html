@@ -1,0 +1,218 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Razorpay Checkout | RentEase{% endblock %}
+{% block page_title %}Payment Checkout{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h4 class="fw-bold text-dark mb-0">Booking Payment Checkout</h4>
+                    <small class="text-muted">Booking #BK-{{ booking.id }} &bull; Txn Ref: <code>{{ payment.transaction_id }}</code></small>
+                </div>
+                <a href="{{ url_for('bookings.detail', booking_id=booking.id) }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> Back to Booking
+                </a>
+            </div>
+
+            {% if razorpay_enabled %}
+                <div class="alert alert-info border-info-subtle small mb-4 d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-lock-fill fs-5 text-primary"></i>
+                    <div>
+                        <strong>Razorpay Checkout {% if is_test_mode %}(Test Mode){% else %}(Live){% endif %}:</strong>
+                        All payments are verified server-side via Razorpay signature verification.
+                    </div>
+                </div>
+            {% else %}
+                <div class="alert alert-warning border-warning-subtle small mb-4">
+                    <i class="bi bi-info-circle-fill me-1"></i>
+                    <strong>Razorpay Keys Not Configured (.env):</strong> Add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> (Test Mode <code>rzp_test_...</code>) in <code>.env</code> to launch the live Razorpay Checkout popup. Until configured, you may use the clearly labelled Local Simulation Mode below.
+                </div>
+            {% endif %}
+
+            <!-- Item & Owner Summary -->
+            <div class="row g-3 p-3 bg-light rounded-3 border mb-4 align-items-center">
+                <div class="col-auto">
+                    <img src="{{ booking.item.get_image() }}" alt="{{ booking.item.title }}" class="rounded-3 shadow-sm" style="width: 84px; height: 84px; object-fit: cover;">
+                </div>
+                <div class="col">
+                    <h5 class="fw-bold text-dark mb-1">{{ booking.item.title }}</h5>
+                    <div class="small text-muted mb-1">
+                        <i class="bi bi-person-circle text-primary me-1"></i> Owner: <strong>{{ booking.owner.username }}</strong> &bull;
+                        <i class="bi bi-geo-alt text-danger me-1"></i> {{ booking.item.location }}
+                    </div>
+                    <div class="small text-secondary">
+                        <i class="bi bi-calendar3 me-1"></i> {{ booking.start_date|date_in }} to {{ booking.end_date|date_in }}
+                        <strong>({{ booking.total_days }} day{% if booking.total_days > 1 %}s{% endif %})</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Payment Breakdown -->
+            <div class="p-3 bg-light-subtle rounded-3 border mb-4 small">
+                <h6 class="fw-bold text-dark mb-3">Payment Breakdown (INR)</h6>
+                <div class="d-flex justify-content-between mb-2">
+                    <span>Rental Charges ({{ booking.total_days }} day{% if booking.total_days > 1 %}s{% endif %})</span>
+                    <strong>{{ payment.rental_amount|inr }}</strong>
+                </div>
+                {% if payment.platform_fee and payment.platform_fee > 0 %}
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Platform Service Fee</span>
+                        <strong>{{ payment.platform_fee|inr }}</strong>
+                    </div>
+                {% endif %}
+                <div class="d-flex justify-content-between mb-2">
+                    <span>Refundable Security Deposit <span class="text-muted">(Held safely, returned after rental)</span></span>
+                    <strong class="text-success">{{ payment.security_deposit|inr }}</strong>
+                </div>
+                <hr class="my-2">
+                <div class="d-flex justify-content-between fs-5 fw-bold text-dark">
+                    <span>Total Payable</span>
+                    <span class="text-primary">{{ payment.total_amount|inr }}</span>
+                </div>
+            </div>
+
+            <!-- Status feedback area -->
+            <div id="checkout-feedback" class="alert small mb-3" style="display: none;"></div>
+
+            {% if razorpay_enabled %}
+                <div class="d-grid gap-2">
+                    <button id="rzp-pay-btn" type="button" class="btn btn-primary py-3 fw-bold fs-6 shadow-sm" style="background-color: #2563EB; border: none;">
+                        <i class="bi bi-lock-fill me-2"></i> Pay Now with Razorpay ({{ payment.total_amount|inr }})
+                    </button>
+                </div>
+                <div class="text-center text-muted small mt-2">
+                    UPI, Cards, NetBanking &amp; Wallets supported via Razorpay
+                </div>
+            {% else %}
+                <form method="POST" action="{{ url_for('payments.test_checkout', booking_id=booking.id) }}" class="d-flex flex-column gap-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" name="test_action" value="success" class="btn btn-success py-2 fw-semibold">
+                        <i class="bi bi-check-circle me-1"></i> Simulate Payment Success (Local Mode &bull; {{ payment.total_amount|inr }})
+                    </button>
+                    <button type="submit" name="test_action" value="fail" class="btn btn-outline-danger py-2 btn-sm">
+                        Simulate Failed Payment
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if razorpay_enabled %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const payBtn = document.getElementById("rzp-pay-btn");
+    const feedback = document.getElementById("checkout-feedback");
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute("content");
+
+    function showFeedback(msg, type) {
+        feedback.className = `alert alert-${type} small mb-3`;
+        feedback.textContent = msg;
+        feedback.style.display = "block";
+    }
+
+    if (!payBtn) return;
+
+    payBtn.addEventListener("click", async () => {
+        payBtn.disabled = true;
+        payBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Creating Razorpay Order...';
+        feedback.style.display = "none";
+
+        try {
+            const orderRes = await fetch("{{ url_for('payments.create_order', booking_id=booking.id) }}", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                }
+            });
+            const orderData = await orderRes.json();
+
+            if (!orderRes.ok || !orderData.success) {
+                showFeedback(orderData.error || "Unable to create payment order.", "danger");
+                payBtn.disabled = false;
+                payBtn.innerHTML = '<i class="bi bi-lock-fill me-2"></i> Pay Now with Razorpay ({{ payment.total_amount|inr }})';
+                return;
+            }
+
+            const options = {
+                key: orderData.key,
+                amount: orderData.amount,
+                currency: orderData.currency,
+                name: orderData.name,
+                description: orderData.description,
+                order_id: orderData.order_id,
+                prefill: orderData.prefill,
+                theme: { color: "#2563EB" },
+                handler: async function (response) {
+                    showFeedback("Verifying payment signature with server...", "info");
+                    const verifyRes = await fetch(orderData.verify_url, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-CSRFToken": csrfToken
+                        },
+                        body: JSON.stringify({
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_signature: response.razorpay_signature
+                        })
+                    });
+                    const verifyData = await verifyRes.json();
+                    if (verifyRes.ok && verifyData.success) {
+                        window.location.href = verifyData.redirect_url;
+                    } else {
+                        showFeedback(verifyData.error || "Payment verification failed!", "danger");
+                        payBtn.disabled = false;
+                        payBtn.innerHTML = '<i class="bi bi-lock-fill me-2"></i> Retry Razorpay Payment';
+                    }
+                },
+                modal: {
+                    ondismiss: async function () {
+                        await fetch(orderData.cancelled_url, {
+                            method: "POST",
+                            headers: { "X-CSRFToken": csrfToken }
+                        });
+                        showFeedback("Payment cancelled. You can retry whenever you are ready.", "warning");
+                        payBtn.disabled = false;
+                        payBtn.innerHTML = '<i class="bi bi-lock-fill me-2"></i> Pay Now with Razorpay ({{ payment.total_amount|inr }})';
+                    }
+                }
+            };
+
+            const rzp = new Razorpay(options);
+            rzp.on("payment.failed", async function (resp) {
+                const reason = (resp.error && resp.error.description) ? resp.error.description : "Payment failed at gateway.";
+                await fetch(orderData.failed_url, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken
+                    },
+                    body: JSON.stringify({ reason })
+                });
+                showFeedback("Payment failed: " + reason, "danger");
+                payBtn.disabled = false;
+                payBtn.innerHTML = '<i class="bi bi-lock-fill me-2"></i> Retry Razorpay Payment';
+            });
+            rzp.open();
+        } catch (err) {
+            showFeedback("Network error connecting to payment server.", "danger");
+            payBtn.disabled = false;
+            payBtn.innerHTML = '<i class="bi bi-lock-fill me-2"></i> Pay Now with Razorpay ({{ payment.total_amount|inr }})';
+        }
+    });
+
+    if (new URLSearchParams(window.location.search).get("autostart") === "1") {
+        payBtn.click();
+    }
+});
+</script>
+{% endif %}
+{% endblock %}

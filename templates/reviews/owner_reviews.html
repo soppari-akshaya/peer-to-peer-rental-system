@@ -1,0 +1,45 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Reviews | RentEase Owner{% endblock %}
+{% block page_title %}Customer Reviews{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">Ratings &amp; Reviews</h3>
+        <p class="text-muted small mb-0">Feedback from renters across all your listed items.</p>
+    </div>
+    <div class="card border-0 shadow-sm px-4 py-2 bg-white">
+        <span class="small text-muted">Average Rating:</span>
+        <span class="fs-5 fw-bold text-dark ms-1">{{ avg_rating }} <i class="bi bi-star-fill text-warning"></i></span>
+    </div>
+</div>
+
+{% if reviews %}
+    <div class="row g-3">
+        {% for r in reviews %}
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark small">{{ r.item_ref.title }}</span>
+                        <span class="text-warning small">
+                            {% for _ in range(r.rating) %}<i class="bi bi-star-fill"></i>{% endfor %}
+                        </span>
+                    </div>
+                    <p class="text-secondary small mb-2">{{ r.comment }}</p>
+                    <div class="text-muted small mt-auto d-flex justify-content-between" style="font-size: 0.75rem;">
+                        <span>By {{ r.reviewer.username if r.reviewer else 'Guest User' }}{% if r.reviewer_location %} ({{ r.reviewer_location }}){% endif %} {% if r.is_demo %}<span class="badge bg-light text-secondary border">Demo</span>{% endif %}</span>
+                        <span>{{ r.created_at|date_in }}</span>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-star fs-1 text-warning opacity-50"></i>
+        <h5 class="fw-bold mt-3">No Reviews Yet</h5>
+        <p class="text-muted small mb-0">Completed rentals will collect customer reviews here.</p>
+    </div>
+{% endif %}
+{% endblock %}

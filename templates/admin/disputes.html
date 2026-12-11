@@ -1,0 +1,46 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Manage Disputes | RentEase Admin{% endblock %}
+{% block page_title %}Dispute Resolution{% endblock %}
+
+{% block content %}
+<h4 class="fw-bold mb-4">Platform Disputes ({{ disputes|length }})</h4>
+{% if disputes %}
+    <div class="row g-3">
+        {% for d in disputes %}
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div>
+                            <span class="badge border {{ d.status_badge_class }} me-2">{{ d.status }}</span>
+                            <strong>#DSP-{{ d.id }} &bull; {{ d.category }}</strong>
+                            <span class="text-muted small ms-2">Booking #BK-{{ d.booking_id }}</span>
+                        </div>
+                        <small class="text-muted">{{ d.reporter.username }} vs {{ d.against_user.username }}</small>
+                    </div>
+                    <p class="small text-secondary mb-2">{{ d.description }}</p>
+                    {% if d.owner_response %}<div class="p-2 bg-light rounded border small mb-2"><strong>Owner Response:</strong> {{ d.owner_response }}</div>{% endif %}
+
+                    <form method="POST" action="{{ url_for('admin.update_dispute', dispute_id=d.id) }}" class="row g-2 align-items-center mt-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="col-md-3">
+                            <select name="status" class="form-select form-select-sm">
+                                {% for st in ['Open', 'Under Review', 'Resolved', 'Rejected'] %}
+                                    <option value="{{ st }}" {% if d.status == st %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <input type="text" name="admin_notes" class="form-control form-control-sm" value="{{ d.admin_notes or '' }}" placeholder="Admin resolution notes...">
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary btn-sm w-100">Update</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white text-muted small">No disputes filed.</div>
+{% endif %}
+{% endblock %}

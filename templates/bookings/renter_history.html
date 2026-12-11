@@ -1,0 +1,60 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Rental History | RentEase{% endblock %}
+{% block page_title %}Rental History{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h3 class="fw-bold text-dark mb-1">Rental History</h3>
+    <p class="text-muted small mb-0">Complete record of your past, completed, cancelled, and disputed rentals.</p>
+</div>
+
+{% if bookings %}
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Item</th>
+                        <th>Owner</th>
+                        <th>Dates</th>
+                        <th>Rental + Deposit</th>
+                        <th>Payment</th>
+                        <th>Pickup / Return</th>
+                        <th>Status</th>
+                        <th class="text-end pe-4">Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in bookings %}
+                        <tr>
+                            <td class="ps-4">
+                                <div class="d-flex align-items-center gap-2">
+                                    <img src="{{ b.item.get_image() }}" alt="" class="rounded" style="width: 42px; height: 42px; object-fit: cover;">
+                                    <span class="fw-semibold text-dark">{{ b.item.title }}</span>
+                                </div>
+                            </td>
+                            <td>{{ b.owner.username }}</td>
+                            <td>{{ b.start_date|date_in }} – {{ b.end_date|date_in }}</td>
+                            <td>{{ b.rental_amount|inr }} + {{ b.security_deposit|inr }}</td>
+                            <td><span class="badge border {{ b.payment.status_badge_class if b.payment else 'bg-light' }}">{{ b.payment.status if b.payment else 'N/A' }}</span></td>
+                            <td>
+                                {% if b.pickup_confirmed_owner and b.pickup_confirmed_renter %}<span class="text-success">Picked up</span>{% else %}<span class="text-muted">—</span>{% endif %} /
+                                {% if b.return_confirmed_owner %}<span class="text-success">Returned</span>{% else %}<span class="text-muted">—</span>{% endif %}
+                            </td>
+                            <td><span class="badge border {{ b.status_badge_class }}">{{ b.status }}</span></td>
+                            <td class="text-end pe-4"><a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-clock-history fs-1 text-muted opacity-50"></i>
+        <h5 class="fw-bold mt-3">No Past Rentals Yet</h5>
+        <p class="text-muted small mb-0">Completed and closed rental transactions will appear here.</p>
+    </div>
+{% endif %}
+{% endblock %}

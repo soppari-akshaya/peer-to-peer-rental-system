@@ -1,0 +1,152 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Admin Dashboard | RentEase{% endblock %}
+{% block page_title %}Platform Administration{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h3 class="fw-bold text-dark mb-1">Platform Administration</h3>
+    <p class="text-muted small mb-0">Live SQLite telemetry across users, listings, bookings, payments, and disputes.</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Total Users</div>
+            <h3 class="fw-bold text-primary mb-0">{{ stats.total_users }}</h3>
+            <div class="small text-muted">{{ stats.total_renters }}R / {{ stats.total_owners }}O</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Total Items</div>
+            <h3 class="fw-bold text-dark mb-0">{{ stats.total_items }}</h3>
+            <div class="small text-muted">{{ stats.active_items }} active</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Total Bookings</div>
+            <h3 class="fw-bold text-info-emphasis mb-0">{{ stats.total_bookings }}</h3>
+            <div class="small text-muted">{{ stats.pending_bookings }} pending</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Rental Revenue</div>
+            <h3 class="fw-bold text-success mb-0">{{ stats.total_revenue|inr }}</h3>
+            <div class="small text-muted">{{ stats.total_payments }} paid (excl. deposits)</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Open Disputes</div>
+            <h3 class="fw-bold text-danger mb-0">{{ stats.open_disputes }}</h3>
+            <div class="small text-muted">Needs attention</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Categories</div>
+            <h3 class="fw-bold text-secondary mb-0">{{ stats.total_categories }}</h3>
+            <div class="small text-muted">Active taxonomy</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="stat-card shadow-sm border-start border-primary border-4">
+            <div class="text-muted small fw-semibold">Payment Transactions</div>
+            <h4 class="fw-bold text-dark mb-0">{{ stats.total_transactions }}</h4>
+            <div class="small text-muted">
+                <span class="text-success fw-semibold">{{ stats.successful_count }} paid</span> &bull;
+                <span class="text-danger fw-semibold">{{ stats.failed_count }} failed</span> &bull;
+                <span class="text-warning-emphasis fw-semibold">{{ stats.pending_count }} pending</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card shadow-sm border-start border-success border-4">
+            <div class="text-muted small fw-semibold">Deposits Collected</div>
+            <h4 class="fw-bold text-success mb-0">{{ stats.total_deposits_collected|inr }}</h4>
+            <div class="small text-muted">{{ stats.deposits_held|inr }} currently held</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card shadow-sm border-start border-info border-4">
+            <div class="text-muted small fw-semibold">Refund Transactions</div>
+            <h4 class="fw-bold text-info-emphasis mb-0">{{ stats.refund_count }}</h4>
+            <div class="small text-muted">{{ stats.total_refunded_amount|inr }} refunded</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card shadow-sm d-flex flex-column justify-content-between">
+            <div class="text-muted small fw-semibold">Payment Ledger</div>
+            <a href="{{ url_for('admin.payments_list') }}" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold mt-2">
+                <i class="bi bi-receipt-cutoff me-1"></i> View All Payments &rarr;
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0">Recent Users</h6>
+                <a href="{{ url_for('admin.users_list') }}" class="small text-primary text-decoration-none">Manage &rarr;</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr><th class="ps-3">Name</th><th>Role</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for u in recent_users %}
+                            <tr>
+                                <td class="ps-3">
+                                    <div class="fw-semibold">{{ u.username }}</div>
+                                    <div class="text-muted" style="font-size: 0.75rem;">{{ u.email }}</div>
+                                </td>
+                                <td><span class="badge bg-primary-subtle text-primary">{{ u.role|capitalize }}</span></td>
+                                <td>
+                                    {% if u.is_active %}
+                                        <span class="badge bg-success-subtle text-success">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-danger-subtle text-danger">Inactive</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0">Recent Disputes</h6>
+                <a href="{{ url_for('admin.disputes_list') }}" class="small text-primary text-decoration-none">Resolve &rarr;</a>
+            </div>
+            <div class="card-body">
+                {% if recent_disputes %}
+                    {% for d in recent_disputes %}
+                        <div class="p-2 rounded-3 bg-light border mb-2 small">
+                            <div class="d-flex justify-content-between fw-bold">
+                                <span>#{{ d.id }} - {{ d.category }}</span>
+                                <span class="badge border {{ d.status_badge_class }}">{{ d.status }}</span>
+                            </div>
+                            <div class="text-muted text-truncate">{{ d.description }}</div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted small mb-0">No disputes filed on the platform.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

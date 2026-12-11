@@ -1,0 +1,148 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}{% if is_edit %}Edit Item{% else %}Add New Item{% endif %} | RentEase{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Listing{% else %}Add New Listing{% endif %}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h4 class="fw-bold text-dark mb-1">
+                        {% if is_edit %}Edit Listing: {{ item.title }}{% else %}List a New Rental Item{% endif %}
+                    </h4>
+                    <p class="text-muted small mb-0">Fill in accurate specs, pricing tiers, and upload clear images.</p>
+                </div>
+                <a href="{{ url_for('items.owner_listings') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> My Listings
+                </a>
+            </div>
+
+            <form method="POST" enctype="multipart/form-data" novalidate>
+                {{ form.hidden_tag() }}
+
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label">Item Name</label>
+                        {{ form.title(class="form-control" + (" is-invalid" if form.title.errors else ""), placeholder="e.g. Sony A7 IV Mirrorless Camera") }}
+                        {% for err in form.title.errors %}<div class="invalid-feedback d-block">{{ err }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Category</label>
+                        {{ form.category_id(class="form-select") }}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Brand / Model</label>
+                        {{ form.brand(class="form-control", placeholder="e.g. HP, Sony, Royal Enfield, Featherlite") }}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Condition</label>
+                        {{ form.condition(class="form-select") }}
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Item Description</label>
+                        {{ form.description(class="form-control" + (" is-invalid" if form.description.errors else ""), rows="3", placeholder="Describe the item's condition, usage notes, and what's included...") }}
+                        {% for err in form.description.errors %}<div class="invalid-feedback d-block">{{ err }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Technical Specifications (One per line)</label>
+                        {{ form.specifications(class="form-control", rows="3", placeholder="33MP Full-Frame Sensor&#10;Includes 2 batteries & 128GB SD card") }}
+                    </div>
+
+                    <!-- Pricing Tier Inputs -->
+                    <div class="col-12 mt-2">
+                        <h6 class="fw-bold text-dark border-bottom pb-2">Pricing &amp; Security Deposit</h6>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <label class="form-label">Daily Rate (₹)</label>
+                        {{ form.daily_price(class="form-control" + (" is-invalid" if form.daily_price.errors else ""), placeholder="500") }}
+                        {% for err in form.daily_price.errors %}<div class="invalid-feedback d-block">{{ err }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <label class="form-label">Weekly Rate (₹)</label>
+                        {{ form.weekly_price(class="form-control", placeholder="2800") }}
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <label class="form-label">Monthly Rate (₹)</label>
+                        {{ form.monthly_price(class="form-control", placeholder="9500") }}
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <label class="form-label">Security Deposit (₹)</label>
+                        {{ form.security_deposit(class="form-control", placeholder="2000") }}
+                    </div>
+
+                    <!-- Location -->
+                    <div class="col-12 mt-2">
+                        <h6 class="fw-bold text-dark border-bottom pb-2">Pickup Location &amp; Images</h6>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Locality / Area &amp; PIN Code</label>
+                        {{ form.location(class="form-control" + (" is-invalid" if form.location.errors else ""), placeholder="e.g. Madhapur, Hyderabad - 500081") }}
+                        {% for err in form.location.errors %}<div class="invalid-feedback d-block">{{ err }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">City &amp; State</label>
+                        {{ form.city(class="form-control" + (" is-invalid" if form.city.errors else ""), placeholder="e.g. Hyderabad, Telangana") }}
+                        {% for err in form.city.errors %}<div class="invalid-feedback d-block">{{ err }}</div>{% endfor %}
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Product Photos (Multiple allowed)</label>
+                        {{ form.images(class="form-control", multiple=True) }}
+                        <small class="text-muted">Upload JPG, PNG, or WebP files. They will be optimized automatically.</small>
+                        {% for err in form.images.errors %}<div class="invalid-feedback d-block">{{ err }}</div>{% endfor %}
+                    </div>
+
+                    {% if is_edit and item.get_all_images() %}
+                        <div class="col-12">
+                            <label class="form-label small text-muted">Current Photos</label>
+                            <div class="d-flex gap-2 flex-wrap">
+                                {% for img_url in item.get_all_images() %}
+                                    <img src="{{ img_url }}" alt="Item image" class="rounded border" style="width: 72px; height: 72px; object-fit: cover;">
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    {% if not is_edit %}
+                        <div class="col-md-6">
+                            <label class="form-label">Optional Unavailable Start Date</label>
+                            {{ form.block_start_date(class="form-control", type="date") }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Optional Unavailable End Date</label>
+                            {{ form.block_end_date(class="form-control", type="date") }}
+                        </div>
+                    {% endif %}
+
+                    <div class="col-12">
+                        <div class="form-check form-switch mt-2">
+                            {{ form.is_available(class="form-check-input", id="is_available") }}
+                            <label class="form-check-label fw-semibold" for="is_available">Make listing immediately visible and available in marketplace</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary px-4 fw-semibold" style="background-color: #2563EB; border: none;">
+                        <i class="bi bi-check-lg me-1"></i> {% if is_edit %}Save Changes{% else %}Publish Listing{% endif %}
+                    </button>
+                    <a href="{{ url_for('items.owner_listings') }}" class="btn btn-outline-secondary px-3">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

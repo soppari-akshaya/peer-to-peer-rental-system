@@ -1,0 +1,112 @@
+<div class="col-sm-6 col-md-4 col-lg-3 d-flex">
+    <div class="card item-rental-card w-100 border-0 shadow-sm rounded-4 overflow-hidden d-flex flex-column">
+        <!-- Image Container -->
+        <div class="position-relative item-card-img-wrapper">
+            <a href="{{ url_for('items.details', item_id=item.id) }}" class="d-block overflow-hidden">
+                <img src="{{ item.get_image() }}"
+                     alt="{{ item.title }}"
+                     class="card-img-top item-card-img"
+                     loading="lazy"
+                     onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?auto=format&fit=crop&w=600&q=80';">
+            </a>
+
+            <!-- Availability Badge -->
+            <div class="position-absolute top-0 start-0 m-2">
+                {% if item.is_available %}
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small">
+                        <i class="bi bi-circle-fill me-1" style="font-size: 0.5rem;"></i> Available
+                    </span>
+                {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2 py-1 small">
+                        <i class="bi bi-x-circle me-1"></i> Unavailable
+                    </span>
+                {% endif %}
+            </div>
+
+            <!-- Category Pill + Wishlist Button for Renters -->
+            <div class="position-absolute top-0 end-0 m-2 d-flex align-items-center gap-1">
+                <span class="badge bg-dark bg-opacity-75 text-white rounded-pill px-2 py-1 small">
+                    {{ item.category_ref.name if item.category_ref else 'Rental' }}
+                </span>
+                {% if current_user.is_authenticated and current_user.is_renter %}
+                    {% set in_wishlist = wishlisted_ids is defined and item.id in wishlisted_ids %}
+                    <form method="POST" action="{{ url_for('users.toggle_wishlist', item_id=item.id) }}" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                        <button type="submit" class="btn btn-light btn-sm rounded-circle shadow-sm p-1 d-flex align-items-center justify-content-center" style="width: 28px; height: 28px;" title="Toggle Wishlist">
+                            <i class="bi {% if in_wishlist %}bi-heart-fill text-danger{% else %}bi-heart text-muted{% endif %}" style="font-size: 0.85rem;"></i>
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Card Body -->
+        <div class="card-body p-3 d-flex flex-column flex-grow-1">
+            <div class="d-flex justify-content-between align-items-center mb-1 small text-muted">
+                <span class="text-truncate me-2" title="{{ item.owner.username if item.owner else 'Verified Owner' }}">
+                    <i class="bi bi-person-circle me-1 text-primary"></i> {{ item.owner.username if item.owner else 'Verified Owner' }}
+                </span>
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-star-fill text-warning"></i> {{ "%.1f"|format(item.rating or 5.0) }}
+                    <span class="text-muted small">({{ item.review_count or 0 }})</span>
+                </span>
+            </div>
+
+            <h6 class="card-title fw-bold text-dark mb-1 item-title-clamp">
+                <a href="{{ url_for('items.details', item_id=item.id) }}" class="text-decoration-none text-dark hover-primary">
+                    {{ item.title }}
+                </a>
+            </h6>
+
+            <div class="small text-muted mb-2 text-truncate">
+                <i class="bi bi-geo-alt me-1 text-danger"></i> {{ item.location }}
+            </div>
+
+            <div class="mt-auto pt-2">
+                <div class="d-flex justify-content-between align-items-baseline mb-2">
+                    <div>
+                        <span class="fs-5 fw-bold text-primary">{{ item.formatted_daily_price }}</span>
+                        <span class="text-muted small">/ day</span>
+                    </div>
+                    {% if item.security_deposit and item.security_deposit > 0 %}
+                        <span class="badge bg-light text-secondary border small" title="Refundable deposit">
+                            Dep: {{ item.security_deposit|inr }}
+                        </span>
+                    {% endif %}
+                </div>
+
+                {% if item.weekly_price or item.monthly_price %}
+                    <div class="text-muted mb-2" style="font-size: 0.72rem;">
+                        {% if item.weekly_price %}Wk: {{ item.weekly_price|inr }}{% endif %}
+                        {% if item.weekly_price and item.monthly_price %} &bull; {% endif %}
+                        {% if item.monthly_price %}Mo: {{ item.monthly_price|inr }}{% endif %}
+                    </div>
+                {% endif %}
+
+                <div class="row g-2">
+                    <div class="col-6">
+                        <a href="{{ url_for('items.details', item_id=item.id) }}" class="btn btn-outline-primary btn-sm w-100 py-1 fw-semibold">
+                            View Details
+                        </a>
+                    </div>
+                    <div class="col-6">
+                        {% if item.is_available and (not current_user.is_authenticated or current_user.id != item.owner_id) %}
+                            <a href="{{ url_for('items.details', item_id=item.id) }}#booking-box" class="btn btn-primary btn-sm w-100 py-1 fw-semibold" style="background-color: #2563EB; border: none;">
+                                Book Now
+                            </a>
+                        {% elif current_user.is_authenticated and current_user.id == item.owner_id %}
+                            <a href="{{ url_for('items.edit_item', item_id=item.id) }}" class="btn btn-outline-secondary btn-sm w-100 py-1 fw-semibold">
+                                Edit Item
+                            </a>
+                        {% else %}
+                            <button class="btn btn-secondary btn-sm w-100 py-1 disabled" disabled>
+                                Unavailable
+                            </button>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

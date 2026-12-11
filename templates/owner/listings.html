@@ -1,0 +1,100 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}My Listings | RentEase Owner{% endblock %}
+{% block page_title %}My Listings{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">My Rental Listings</h3>
+        <p class="text-muted small mb-0">Manage your listed products, pricing, images, and availability.</p>
+    </div>
+    <a href="{{ url_for('items.create_item') }}" class="btn btn-primary btn-sm px-3 py-2 fw-semibold" style="background-color: #2563EB; border: none;">
+        <i class="bi bi-plus-circle me-1"></i> Add New Item
+    </a>
+</div>
+
+{% if items %}
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Product</th>
+                        <th>Category</th>
+                        <th>Pricing</th>
+                        <th>Deposit</th>
+                        <th>Location</th>
+                        <th>Status</th>
+                        <th class="text-end pe-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                        <tr>
+                            <td class="ps-4">
+                                <div class="d-flex align-items-center gap-3">
+                                    <img src="{{ item.get_image() }}" alt="{{ item.title }}" class="rounded-3 border" style="width: 56px; height: 56px; object-fit: cover;"
+                                         onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?auto=format&fit=crop&w=400&q=80';">
+                                    <div>
+                                        <div class="fw-bold text-dark">{{ item.title }}</div>
+                                        <div class="text-muted" style="font-size: 0.75rem;">{{ item.condition }} &bull; ★ {{ item.rating }} ({{ item.review_count }})</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-dark border">{{ item.category_ref.name if item.category_ref else 'Other' }}</span>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-primary">{{ item.formatted_daily_price }}/day</div>
+                                {% if item.weekly_price %}
+                                    <div class="text-muted" style="font-size: 0.75rem;">{{ item.weekly_price|inr }}/wk</div>
+                                {% endif %}
+                            </td>
+                            <td>{{ item.security_deposit|inr }}</td>
+                            <td>{{ item.location }}</td>
+                            <td>
+                                <form method="POST" action="{{ url_for('items.toggle_availability', item_id=item.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    {% if item.is_available %}
+                                        <button type="submit" class="btn btn-sm bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0" title="Click to deactivate">
+                                            Active
+                                        </button>
+                                    {% else %}
+                                        <button type="submit" class="btn btn-sm bg-secondary-subtle text-secondary border rounded-pill px-2 py-0" title="Click to activate">
+                                            Inactive
+                                        </button>
+                                    {% endif %}
+                                </form>
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="d-inline-flex gap-1">
+                                    <a href="{{ url_for('items.details', item_id=item.id) }}" class="btn btn-outline-secondary btn-sm" title="View Details"><i class="bi bi-eye"></i></a>
+                                    <a href="{{ url_for('items.edit_item', item_id=item.id) }}" class="btn btn-outline-primary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
+                                    <form method="POST" action="{{ url_for('items.delete_item', item_id=item.id) }}" onsubmit="return confirm('Delete this listing permanently?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-box-seam fs-1 text-primary opacity-50"></i>
+        <h5 class="fw-bold mt-3">You Haven't Listed Any Items Yet</h5>
+        <p class="text-muted small mx-auto mb-3" style="max-width: 440px;">
+            Start earning money by sharing cameras, laptops, tools, sports gear, or furniture with neighbors.
+        </p>
+        <div>
+            <a href="{{ url_for('items.create_item') }}" class="btn btn-primary px-4" style="background-color: #2563EB; border: none;">
+                <i class="bi bi-plus-circle me-1"></i> Create Your First Listing
+            </a>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

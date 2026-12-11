@@ -1,83 +1,379 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Login | PeerRent</title>
-
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-          rel="stylesheet">
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='css/style.css') }}">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Login | RentEase - Peer-to-Peer Rental System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
+<body class="auth-body">
 
-<body class="auth-page">
+<div class="auth-split-wrapper">
+    <!-- Left Section: Branding & Illustration (~50%) -->
+    <div class="auth-split-left">
+        <div>
+            <a href="{{ url_for('auth.login') }}" class="auth-brand">
+                <div class="auth-brand-icon">
+                    <i class="bi bi-arrow-repeat"></i>
+                </div>
+                <span>RentEase</span>
+            </a>
+        </div>
 
-<div class="container">
-    <div class="row justify-content-center align-items-center min-vh-100">
-        <div class="col-md-6 col-lg-5">
+        <div class="auth-left-content">
+            <div class="auth-illustration-box">
+                <svg class="auth-illustration-svg" viewBox="0 0 500 360" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="250" cy="180" r="145" fill="rgba(255,255,255,0.12)" />
+                    <circle cx="370" cy="120" r="65" fill="rgba(255,255,255,0.08)" />
+                    <!-- Camera Card -->
+                    <g filter="url(#dropShadow)">
+                        <rect x="70" y="65" width="160" height="115" rx="16" fill="#FFFFFF" fill-opacity="0.96" />
+                        <rect x="90" y="85" width="120" height="58" rx="10" fill="#E2E8F0" />
+                        <circle cx="150" cy="114" r="21" fill="#2563EB" />
+                        <circle cx="150" cy="114" r="9" fill="#60A5FA" />
+                        <rect x="90" y="155" width="70" height="9" rx="4.5" fill="#1E293B" />
+                        <rect x="175" y="155" width="35" height="9" rx="4.5" fill="#16A34A" />
+                    </g>
+                    <!-- Drone Card -->
+                    <g filter="url(#dropShadow)">
+                        <rect x="270" y="50" width="160" height="125" rx="16" fill="#FFFFFF" fill-opacity="0.96" />
+                        <ellipse cx="350" cy="102" rx="28" ry="15" fill="#1E293B" />
+                        <circle cx="350" cy="102" r="8" fill="#3B82F6" />
+                        <line x1="320" y1="82" x2="380" y2="122" stroke="#94A3B8" stroke-width="3" />
+                        <line x1="320" y1="122" x2="380" y2="82" stroke="#94A3B8" stroke-width="3" />
+                        <ellipse cx="320" cy="82" rx="14" ry="4" fill="#38BDF8" />
+                        <ellipse cx="380" cy="82" rx="14" ry="4" fill="#38BDF8" />
+                        <ellipse cx="320" cy="122" rx="14" ry="4" fill="#38BDF8" />
+                        <ellipse cx="380" cy="122" rx="14" ry="4" fill="#38BDF8" />
+                        <rect x="290" y="145" width="65" height="9" rx="4.5" fill="#1E293B" />
+                        <rect x="375" y="145" width="35" height="9" rx="4.5" fill="#2563EB" />
+                    </g>
+                    <!-- Verified Peer Handover Card -->
+                    <g filter="url(#dropShadow)">
+                        <rect x="150" y="200" width="200" height="105" rx="16" fill="#FFFFFF" fill-opacity="0.98" />
+                        <circle cx="195" cy="238" r="21" fill="#EFF6FF" />
+                        <path d="M195 225C198.866 225 202 228.134 202 232C202 235.866 198.866 239 195 239C191.134 239 188 235.866 188 232C188 228.134 191.134 225 195 225ZM185 251C185 246.582 189.477 243 195 243C200.523 243 205 246.582 205 251V253H185V251Z" fill="#2563EB" />
+                        <circle cx="305" cy="238" r="21" fill="#F0FDF4" />
+                        <path d="M305 225C308.866 225 312 228.134 312 232C312 235.866 308.866 239 305 239C301.134 239 298 235.866 298 232C298 228.134 301.134 225 305 225ZM295 251C295 246.582 299.477 243 305 243C310.523 243 315 246.582 315 251V253H295V251Z" fill="#16A34A" />
+                        <path d="M232 238L268 238M268 238L258 230M268 238L258 246" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <rect x="190" y="276" width="120" height="8" rx="4" fill="#94A3B8" />
+                    </g>
+                    <defs>
+                        <filter id="dropShadow" x="0" y="0" width="500" height="360" filterUnits="userSpaceOnUse">
+                            <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.18" />
+                        </filter>
+                    </defs>
+                </svg>
+            </div>
 
-            <div class="card shadow border-0 p-4">
+            <h1 class="auth-left-title">Rent What You Need, Share What You Own.</h1>
+            <p class="auth-left-desc">
+                Access cameras, tools, electronics, furniture, and vehicles from trusted neighbors in your community. Save money and earn effortlessly.
+            </p>
 
-                <div class="text-center mb-4">
-                    <h2 class="fw-bold">Welcome Back</h2>
-                    <p class="text-muted">Login to your PeerRent account.</p>
+            <div class="auth-features-list">
+                <span class="auth-feature-pill"><i class="bi bi-shield-check"></i> Verified Users</span>
+                <span class="auth-feature-pill"><i class="bi bi-cash-coin"></i> Escrow Deposits</span>
+                <span class="auth-feature-pill"><i class="bi bi-lightning-charge"></i> Instant Bookings</span>
+            </div>
+        </div>
+
+        <div class="auth-left-footer">
+            <span>&copy; 2026 RentEase India Marketplace</span>
+            <span>Hyderabad &bull; Bengaluru &bull; Pan-India</span>
+        </div>
+    </div>
+
+    <!-- Right Section: Login Form (~50%) -->
+    <div class="auth-split-right">
+        <div class="auth-form-card">
+            <div class="auth-header">
+                <h2>Welcome Back</h2>
+                <p>Log in to access your RentEase dashboard.</p>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
+                        {{ message|safe }}
+                        <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('auth.login') }}" novalidate>
+                {{ form.hidden_tag() }}
+
+                <!-- Email Address -->
+                <div class="mb-3">
+                    <label for="email" class="form-label">
+                        <i class="bi bi-envelope me-1 text-muted"></i> Email Address
+                    </label>
+                    {{ form.email(class="form-control" + (" is-invalid" if form.email.errors else ""), id="email", placeholder="name@example.com", autocomplete="email") }}
+                    {% for error in form.email.errors %}
+                        <div class="invalid-feedback d-block">{{ error }}</div>
+                    {% endfor %}
                 </div>
 
-                {% with messages = get_flashed_messages(with_categories=true) %}
-                    {% for category, message in messages %}
-                        <div class="alert alert-{{ category }}">
-                            {{ message }}
-                        </div>
-                    {% endfor %}
-                {% endwith %}
-
-                <form method="POST">
-                    {{ form.hidden_tag() }}
-
-                    <div class="mb-3">
-                        {{ form.email.label(class="form-label") }}
-                        {{ form.email(class="form-control",
-                        placeholder="Enter your email") }}
-
-                        {% for error in form.email.errors %}
-                            <small class="text-danger">{{ error }}</small>
-                        {% endfor %}
-                    </div>
-
-                    <div class="mb-3">
-                        {{ form.password.label(class="form-label") }}
-                        {{ form.password(class="form-control",
-                        placeholder="Enter your password") }}
-
-                        {% for error in form.password.errors %}
-                            <small class="text-danger">{{ error }}</small>
-                        {% endfor %}
-                    </div>
-
-                    <div class="text-end mb-3">
-                        <a href="#" class="text-decoration-none">
+                <!-- Password with Show/Hide Toggle -->
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label for="password" class="form-label mb-0">
+                            <i class="bi bi-lock me-1 text-muted"></i> Password
+                        </label>
+                        <a href="{{ url_for('auth.forgot_password') }}" class="text-decoration-none small text-primary fw-semibold">
                             Forgot Password?
                         </a>
                     </div>
-
-                    <div class="d-grid">
-                        {{ form.submit(class="btn btn-primary btn-lg") }}
+                    <div class="input-group-password">
+                        {{ form.password(class="form-control pe-5" + (" is-invalid" if form.password.errors else ""), id="password", placeholder="Enter your password", autocomplete="current-password") }}
+                        <button type="button" class="password-toggle-btn" data-target="password" aria-label="Toggle password visibility">
+                            <i class="bi bi-eye"></i>
+                        </button>
                     </div>
-                </form>
+                    {% for error in form.password.errors %}
+                        <div class="invalid-feedback d-block">{{ error }}</div>
+                    {% endfor %}
+                </div>
 
-                <p class="text-center mt-4 mb-0">
-                    Don't have an account?
-                    <a href="{{ url_for('auth.register') }}">Register</a>
+                <!-- Remember Me -->
+                <div class="mb-3 form-check">
+                    {{ form.remember_me(class="form-check-input", id="remember_me") }}
+                    <label class="form-check-label text-muted small" for="remember_me">
+                        Remember me on this device
+                    </label>
+                </div>
+
+                <!-- Submit -->
+                <div class="mb-2">
+                    <button type="submit" class="btn-primary-custom">
+                        <i class="bi bi-box-arrow-in-right me-2"></i> Log In to RentEase
+                    </button>
+                </div>
+
+                <!-- Or Divider & Continue with Google -->
+                <div class="auth-divider">or</div>
+
+                <div id="google-auth-error" class="alert alert-danger py-2 px-3 small mb-2" style="display: none;" role="alert"></div>
+
+                <div class="mb-3">
+                    <button type="button" id="google-signin-btn" class="btn-google-custom">
+                        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                        </svg>
+                        <span>Continue with Google</span>
+                    </button>
+                </div>
+
+                <!-- Register Link -->
+                <div class="text-center pt-1">
+                    <p class="text-muted small mb-0">
+                        Don't have an account?
+                        <a href="{{ url_for('auth.register') }}" class="text-primary fw-bold text-decoration-none">
+                            Create an account
+                        </a>
+                    </p>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- First-time Google Role Selection Modal -->
+<div class="modal fade" id="googleRoleModal" tabindex="-1" aria-labelledby="googleRoleModalLabel" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark" id="googleRoleModalLabel">Complete Your RentEase Profile</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <p class="text-muted small mb-3">
+                    Signed in as <strong id="google-role-email"></strong>. Choose how you want to use RentEase:
                 </p>
-
+                <div id="google-role-error" class="alert alert-danger py-2 px-3 small mb-3" style="display: none;"></div>
+                <div class="role-select-grid mb-3">
+                    <label class="role-option-card role-option-compact active" data-google-role="renter">
+                        <input type="radio" name="google_role" value="renter" checked class="d-none">
+                        <i class="bi bi-bag-check role-icon text-primary"></i>
+                        <div>
+                            <div class="role-title">Renter</div>
+                            <div class="text-muted" style="font-size: 0.75rem;">Browse &amp; rent items</div>
+                        </div>
+                    </label>
+                    <label class="role-option-card role-option-compact" data-google-role="owner">
+                        <input type="radio" name="google_role" value="owner" class="d-none">
+                        <i class="bi bi-shop role-icon text-success"></i>
+                        <div>
+                            <div class="role-title">Owner</div>
+                            <div class="text-muted" style="font-size: 0.75rem;">List items &amp; earn</div>
+                        </div>
+                    </label>
+                </div>
+                <button type="button" id="google-role-submit" class="btn-primary-custom">
+                    Continue to Dashboard
+                </button>
             </div>
         </div>
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+{% if firebase_config %}
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+{% endif %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const googleBtn = document.getElementById("google-signin-btn");
+    const errBox = document.getElementById("google-auth-error");
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute("content");
+    const firebaseConfig = {{ firebase_config|tojson if firebase_config else 'null' }};
+    const firebaseLoginUrl = "{{ url_for('auth.firebase_login') }}";
+    const completeRoleUrl = "{{ url_for('auth.google_complete_role') }}";
+
+    let isSubmitting = false;
+    const defaultBtnHtml = googleBtn ? googleBtn.innerHTML : "";
+
+    function showError(msg) {
+        if (!errBox) return;
+        errBox.textContent = msg;
+        errBox.style.display = "block";
+    }
+
+    function clearError() {
+        if (errBox) errBox.style.display = "none";
+    }
+
+    if (firebaseConfig && typeof firebase !== "undefined") {
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+    }
+
+    // Role card highlight inside modal
+    let selectedRole = "renter";
+    const roleCards = document.querySelectorAll("[data-google-role]");
+    roleCards.forEach(card => {
+        card.addEventListener("click", () => {
+            roleCards.forEach(c => c.classList.remove("active"));
+            card.classList.add("active");
+            selectedRole = card.getAttribute("data-google-role");
+            const radio = card.querySelector('input[type="radio"]');
+            if (radio) radio.checked = true;
+        });
+    });
+
+    const roleModalEl = document.getElementById("googleRoleModal");
+    const roleModal = roleModalEl ? new bootstrap.Modal(roleModalEl) : null;
+    const roleSubmitBtn = document.getElementById("google-role-submit");
+    const roleErrBox = document.getElementById("google-role-error");
+
+    if (roleSubmitBtn) {
+        roleSubmitBtn.addEventListener("click", async () => {
+            if (isSubmitting) return;
+            isSubmitting = true;
+            roleSubmitBtn.disabled = true;
+            roleSubmitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Creating Account...';
+            if (roleErrBox) roleErrBox.style.display = "none";
+
+            try {
+                const res = await fetch(completeRoleUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken
+                    },
+                    body: JSON.stringify({ role: selectedRole })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    window.location.href = data.redirect_url;
+                    return;
+                }
+                if (roleErrBox) {
+                    roleErrBox.textContent = data.error || "Could not complete Google registration.";
+                    roleErrBox.style.display = "block";
+                }
+            } catch (err) {
+                if (roleErrBox) {
+                    roleErrBox.textContent = "Network error while saving your role. Please try again.";
+                    roleErrBox.style.display = "block";
+                }
+            } finally {
+                isSubmitting = false;
+                roleSubmitBtn.disabled = false;
+                roleSubmitBtn.textContent = "Continue to Dashboard";
+            }
+        });
+    }
+
+    if (googleBtn) {
+        googleBtn.addEventListener("click", async () => {
+            if (isSubmitting) return;
+            clearError();
+
+            if (!firebaseConfig || typeof firebase === "undefined") {
+                showError("Google Sign-In is not configured yet. Please add Firebase Web SDK keys to .env and restart the server.");
+                return;
+            }
+
+            isSubmitting = true;
+            googleBtn.disabled = true;
+            googleBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span><span>Signing in with Google...</span>';
+
+            try {
+                const provider = new firebase.auth.GoogleAuthProvider();
+                provider.setCustomParameters({ prompt: "select_account" });
+                const result = await firebase.auth().signInWithPopup(provider);
+                const idToken = await result.user.getIdToken();
+
+                const res = await fetch(firebaseLoginUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken
+                    },
+                    body: JSON.stringify({ id_token: idToken })
+                });
+                const data = await res.json();
+
+                if (res.ok && data.success) {
+                    if (data.needs_role && roleModal) {
+                        document.getElementById("google-role-email").textContent = data.email || "";
+                        roleModal.show();
+                    } else if (data.redirect_url) {
+                        window.location.href = data.redirect_url;
+                        return;
+                    }
+                } else {
+                    showError(data.error || "Google sign-in verification failed. Please try again.");
+                }
+            } catch (err) {
+                let msg = "Google sign-in failed. Please try again.";
+                if (err && err.code === "auth/popup-closed-by-user") {
+                    msg = "Google sign-in popup was closed before completion.";
+                } else if (err && err.code === "auth/popup-blocked") {
+                    msg = "Popup was blocked by your browser. Please allow popups for this site.";
+                } else if (err && err.message) {
+                    msg = err.message;
+                }
+                showError(msg);
+            } finally {
+                isSubmitting = false;
+                googleBtn.disabled = false;
+                googleBtn.innerHTML = defaultBtnHtml;
+            }
+        });
+    }
+});
+</script>
 </body>
 </html>

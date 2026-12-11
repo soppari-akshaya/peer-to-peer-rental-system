@@ -1,0 +1,50 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Owner Rental History | RentEase{% endblock %}
+{% block page_title %}Owner Rental History{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h3 class="fw-bold text-dark mb-1">Completed &amp; Past Rentals</h3>
+    <p class="text-muted small mb-0">Historical log of rentals across all your listed items.</p>
+</div>
+
+{% if bookings %}
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Item</th>
+                        <th>Renter</th>
+                        <th>Dates</th>
+                        <th>Earnings</th>
+                        <th>Return Condition</th>
+                        <th>Status</th>
+                        <th class="text-end pe-4">Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in bookings %}
+                        <tr>
+                            <td class="ps-4 fw-semibold">{{ b.item.title }}</td>
+                            <td>{{ b.renter.username }}</td>
+                            <td>{{ b.start_date|date_in }} – {{ b.end_date|date_in }}</td>
+                            <td class="fw-bold text-success">{{ b.rental_amount|inr }}</td>
+                            <td>{{ b.return_condition or '—' }}</td>
+                            <td><span class="badge border {{ b.status_badge_class }}">{{ b.status }}</span></td>
+                            <td class="text-end pe-4"><a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-clock-history fs-1 text-muted opacity-50"></i>
+        <h5 class="fw-bold mt-3">No Past Rentals Yet</h5>
+        <p class="text-muted small mb-0">Completed rentals for your listings will appear here.</p>
+    </div>
+{% endif %}
+{% endblock %}

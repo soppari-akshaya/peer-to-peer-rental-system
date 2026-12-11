@@ -1,48 +1,268 @@
-
-from flask import Flask, render_template, redirect, url_for
-from config import Config
-from extensions import db, login_manager, socketio
-from users.models import User
 import os
+import click
+from flask import Flask, redirect, url_for
+from flask_login import current_user
+from sqlalchemy import text, or_
+
+from config import Config
+from extensions import db, login_manager, socketio, csrf
+from users.models import User
+
+# Import models so SQLAlchemy registers all tables
+import items.models
+import bookings.models
+import payments.models
+import chat.models
+import notifications.models
+import disputes.models
+
 from auth import auth_bp
+from users import users_bp
+from admin import admin_bp
+from items import items_bp
+from bookings import bookings_bp
+from payments import payments_bp
+from chat import chat_bp
+from reviews import reviews_bp
+from notifications import notifications_bp
+from disputes import disputes_bp
+from utils.helpers import format_inr, format_date_in, format_datetime_ist
 
-def create_app():
-    
+
+def run_safe_migrations():
+    """Safely add any missing columns to existing SQLite tables without dropping data."""
+    conn = db.engine.connect()
+    try:
+        uinfo = conn.execute(text("PRAGMA table_info(users)")).fetchall()
+        if uinfo:
+            ucols = {row[1]: row for row in uinfo}
+            pwd_notnull = ucols.get("password_hash") and ucols["password_hash"][3] == 1
+            if "firebase_uid" not in ucols or "auth_provider" not in ucols or pwd_notnull:
+                # Rebuild users table cleanly once so password_hash is nullable and Google fields exist
+                has_uid = "firebase_uid" in ucols
+                has_prov = "auth_provider" in ucols
+                uid_expr = "firebase_uid" if has_uid else "NULL"
+                prov_expr = "COALESCE(auth_provider, 'local')" if has_prov else "'local'"
+                conn.execute(text("PRAGMA foreign_keys=OFF"))
+                conn.execute(text("DROP TABLE IF EXISTS users_new"))
+                conn.execute(text("""
+                    CREATE TABLE users_new (
+                        id INTEGER PRIMARY KEY,
+                        username VARCHAR(100) NOT NULL,
+                        email VARCHAR(150) NOT NULL UNIQUE,
+                        phone_number VARCHAR(30),
+                        password_hash VARCHAR(255),
+                        firebase_uid VARCHAR(128) UNIQUE,
+                        auth_provider VARCHAR(30) NOT NULL DEFAULT 'local',
+                        role VARCHAR(20) NOT NULL DEFAULT 'renter',
+                        profile_image VARCHAR(255) DEFAULT 'default_avatar.png',
+                        bio TEXT,
+                        location VARCHAR(150),
+                        is_active BOOLEAN NOT NULL DEFAULT 1,
+                        is_verified BOOLEAN NOT NULL DEFAULT 0,
+                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        updated_at DATETIME
+                    )
+                """))
+                conn.execute(text(f"""
+                    INSERT INTO users_new (
+                        id, username, email, phone_number, password_hash, firebase_uid, auth_provider,
+                        role, profile_image, bio, location, is_active, is_verified, created_at, updated_at
+                    )
+                    SELECT
+                        id, username, email, phone_number, password_hash, {uid_expr}, {prov_expr},
+                        role, profile_image, bio, location, is_active, is_verified, created_at, updated_at
+                    FROM users
+                """))
+                conn.execute(text("DROP TABLE users"))
+                conn.execute(text("ALTER TABLE users_new RENAME TO users"))
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email)"))
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_firebase_uid ON users (firebase_uid)"))
+                conn.commit()
+                conn.execute(text("PRAGMA foreign_keys=ON"))
+
+        cols = [row[1] for row in conn.execute(text("PRAGMA table_info(reviews)")).fetchall()]
+        if cols:
+            if "booking_id" not in cols:
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN booking_id INTEGER"))
+            if "reviewee_id" not in cols:
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN reviewee_id INTEGER"))
+            if "review_type" not in cols:
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN review_type VARCHAR(20) DEFAULT 'item'"))
+            if "is_demo" not in cols:
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN is_demo BOOLEAN DEFAULT 0"))
+            if "reviewer_location" not in cols:
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN reviewer_location VARCHAR(100)"))
+            conn.commit()
+
+        pcols = [row[1] for row in conn.execute(text("PRAGMA table_info(payments)")).fetchall()]
+        if pcols:
+            if "platform_fee" not in pcols:
+                conn.execute(text("ALTER TABLE payments ADD COLUMN platform_fee FLOAT DEFAULT 0.0"))
+            if "currency" not in pcols:
+                conn.execute(text("ALTER TABLE payments ADD COLUMN currency VARCHAR(10) DEFAULT 'INR'"))
+            if "gateway_signature" not in pcols:
+                conn.execute(text("ALTER TABLE payments ADD COLUMN gateway_signature VARCHAR(255)"))
+            if "failure_reason" not in pcols:
+                conn.execute(text("ALTER TABLE payments ADD COLUMN failure_reason TEXT"))
+            if "refund_id" not in pcols:
+                conn.execute(text("ALTER TABLE payments ADD COLUMN refund_id VARCHAR(100)"))
+            if "refund_status" not in pcols:
+                conn.execute(text("ALTER TABLE payments ADD COLUMN refund_status VARCHAR(30) DEFAULT 'None'"))
+            if "updated_at" not in pcols:
+                conn.execute(text("ALTER TABLE payments ADD COLUMN updated_at DATETIME"))
+            conn.commit()
+
+        # Normalize legacy booking approval labels safely without deleting rows
+        bcols = [row[1] for row in conn.execute(text("PRAGMA table_info(bookings)")).fetchall()]
+        if bcols:
+            conn.execute(text(
+                "UPDATE bookings SET status = 'Payment Pending' "
+                "WHERE status IN ('Pending', 'Pending Approval', 'Approved', 'Approved – Payment Pending')"
+            ))
+            conn.commit()
+    finally:
+        conn.close()
+
+
+def create_app(config_class=Config):
     app = Flask(__name__)
-    app.config.from_object(Config)
+    app.config.from_object(config_class)
 
-    os.makedirs(
-        os.path.join(app.root_path, "instance"),
-        exist_ok=True
-    )
+    for folder in ["instance", "static/uploads/avatars", "static/uploads/items", "static/uploads/chat", "static/uploads/disputes"]:
+        os.makedirs(os.path.join(app.root_path, folder), exist_ok=True)
 
+    # Initialize extensions
     db.init_app(app)
+    csrf.init_app(app)
+    socketio.init_app(app)
+
+    # Register Jinja currency & IST date filters
+    app.jinja_env.filters["inr"] = format_inr
+    app.jinja_env.filters["date_in"] = format_date_in
+    app.jinja_env.filters["datetime_ist"] = format_datetime_ist
 
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
+    login_manager.login_message = "Please log in to access this page."
+    login_manager.login_message_category = "info"
 
-    # Load logged-in user from database
     @login_manager.user_loader
     def load_user(user_id):
         return db.session.get(User, int(user_id))
 
-    socketio.init_app(app)
+    # Prevent browser back-button from showing cached protected pages after logout
+    @app.after_request
+    def add_no_cache_headers(response):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
+
+    # Context processor for live notification & message badges
+    @app.context_processor
+    def inject_unread_counts():
+        if not current_user.is_authenticated:
+            return {"unread_notifications_count": 0, "unread_messages_count": 0}
+        from notifications.models import Notification
+        from chat.models import Conversation, Message
+
+        notif_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
+        conv_ids = [
+            c.id for c in Conversation.query.filter(
+                or_(Conversation.renter_id == current_user.id, Conversation.owner_id == current_user.id)
+            ).all()
+        ]
+        msg_count = 0
+        if conv_ids:
+            msg_count = Message.query.filter(
+                Message.conversation_id.in_(conv_ids),
+                Message.sender_id != current_user.id,
+                Message.is_read.is_(False)
+            ).count()
+        return {
+            "unread_notifications_count": notif_count,
+            "unread_messages_count": msg_count
+        }
+
+    # Register blueprints
     app.register_blueprint(auth_bp, url_prefix="/auth")
+    app.register_blueprint(users_bp, url_prefix="/users")
+    app.register_blueprint(admin_bp, url_prefix="/admin")
+    app.register_blueprint(items_bp, url_prefix="/items")
+    app.register_blueprint(bookings_bp, url_prefix="/bookings")
+    app.register_blueprint(payments_bp, url_prefix="/payments")
+    app.register_blueprint(chat_bp, url_prefix="/chat")
+    app.register_blueprint(reviews_bp, url_prefix="/reviews")
+    app.register_blueprint(notifications_bp, url_prefix="/notifications")
+    app.register_blueprint(disputes_bp, url_prefix="/disputes")
+
     @app.route("/")
     def home():
+        if current_user.is_authenticated:
+            return redirect(url_for(current_user.get_dashboard_url()))
         return redirect(url_for("auth.login"))
+
+    # CLI command to create admin account
+    @app.cli.command("create-admin")
+    @click.option("--username", prompt="Admin Full Name", default="Admin User")
+    @click.option("--email", prompt="Admin Email")
+    @click.option("--password", prompt="Admin Password", hide_input=True, confirmation_prompt=True)
+    @click.option("--phone", default="+91 98480 00001", help="Admin Phone")
+    def create_admin(username, email, password, phone):
+        """Create a new administrator account securely."""
+        email_clean = email.strip().lower()
+        existing = User.query.filter_by(email=email_clean).first()
+        if existing:
+            click.echo(f"Error: User with email {email_clean} already exists.")
+            return
+
+        admin = User(
+            username=username.strip(),
+            email=email_clean,
+            phone_number=phone.strip(),
+            role="admin",
+            is_active=True,
+            is_verified=True
+        )
+        admin.set_password(password)
+        db.session.add(admin)
+        db.session.commit()
+        click.echo(f"Success: Admin account '{email_clean}' created successfully.")
 
     with app.app_context():
         db.create_all()
+        run_safe_migrations()
 
     return app
 
 
 app = create_app()
 
+
+def find_available_port(preferred=5000):
+    import socket
+    preferred = int(os.getenv("PORT", preferred))
+    for p in [preferred, 5001, 5050, 8000, 8080]:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.bind(("127.0.0.1", p))
+            s.close()
+            return p
+        except OSError:
+            continue
+    return preferred
+
+
 if __name__ == "__main__":
+    port = find_available_port(5000)
+    debug = os.getenv("FLASK_DEBUG", "0").lower() in ["1", "true"]
+    print(f"Starting RentEase server on http://127.0.0.1:{port}")
     socketio.run(
         app,
-        debug=True,
-        port=5000
+        host="127.0.0.1",
+        port=port,
+        debug=debug,
+        use_reloader=False,
+        allow_unsafe_werkzeug=True
     )

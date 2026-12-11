@@ -1,0 +1,60 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Notifications | RentEase{% endblock %}
+{% block page_title %}Notifications{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">Notifications</h3>
+        <p class="text-muted small mb-0">Alerts for bookings, payments, chat messages, and dispute updates.</p>
+    </div>
+    {% if notifications %}
+        <form method="POST" action="{{ url_for('notifications.mark_all_read') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-check2-all me-1"></i> Mark All Read
+            </button>
+        </form>
+    {% endif %}
+</div>
+
+{% if notifications %}
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="list-group list-group-flush">
+            {% for n in notifications %}
+                <div class="list-group-item p-3 {% if not n.is_read %}bg-primary-subtle bg-opacity-25{% endif %}">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                {% if not n.is_read %}<span class="badge bg-primary">New</span>{% endif %}
+                                <span class="badge bg-light text-secondary border small">{{ n.category|capitalize }}</span>
+                                <h6 class="fw-bold mb-0 text-dark">{{ n.title }}</h6>
+                            </div>
+                            <p class="text-muted small mb-1">{{ n.message }}</p>
+                            <small class="text-muted" style="font-size: 0.72rem;">{{ n.created_at|datetime_ist }}</small>
+                        </div>
+                        <div class="d-flex gap-1 align-items-center">
+                            {% if n.link %}
+                                <a href="{{ n.link }}" class="btn btn-outline-primary btn-sm py-0 px-2">Open</a>
+                            {% endif %}
+                            {% if not n.is_read %}
+                                <form method="POST" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-light border btn-sm py-0 px-2" title="Mark Read"><i class="bi bi-check"></i></button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-bell-slash fs-1 text-muted opacity-50"></i>
+        <h5 class="fw-bold mt-3">No Notifications</h5>
+        <p class="text-muted small mb-0">You're all caught up! Activity updates will appear here.</p>
+    </div>
+{% endif %}
+{% endblock %}

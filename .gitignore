@@ -3,4 +3,8 @@ __pycache__/
 *.pyc
 .env
 instance/*.db
+instance/*.json
+*firebase-adminsdk*.json
+firebase-service-account.json
+serviceAccountKey.json
 static/uploads/

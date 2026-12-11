@@ -1,72 +1,549 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>PeerRent | Rental Marketplace</title>
-
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-          rel="stylesheet">
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='css/style.css') }}">
+    <title>RentEase | Peer-to-Peer Rental Marketplace</title>
+    <!-- Bootstrap 5 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-
-<body>
+<body class="bg-light">
 
     <!-- Navigation Bar -->
-    <nav class="navbar navbar-expand-lg navbar-dark">
+    <nav class="navbar navbar-expand-lg navbar-dark sticky-top" style="background-color: #172554;">
         <div class="container">
-
-            <a class="navbar-brand fw-bold" href="{{ url_for('home') }}">
-                PeerRent
+            <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('home') }}">
+                <div class="auth-brand-icon bg-primary text-white" style="width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+                    <i class="bi bi-arrow-repeat fs-5"></i>
+                </div>
+                <span class="fs-4">RentEase</span>
             </a>
 
-            <div class="ms-auto d-flex gap-2">
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navContent" aria-controls="navContent" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
 
-                <a href="{{ url_for('auth.login') }}"
-                   class="btn btn-outline-light">
-                    Login
-                </a>
+            <div class="collapse navbar-collapse" id="navContent">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('home') }}">Home</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('items.index') }}">Browse Items</a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Categories
+                        </a>
+                        <ul class="dropdown-menu shadow-sm border-0">
+                            {% for cat in categories %}
+                                <li>
+                                    <a class="dropdown-item py-2 small" href="{{ url_for('items.index', category=cat.slug) }}">
+                                        <i class="bi {{ cat.icon }} me-2 text-primary"></i> {{ cat.name }}
+                                    </a>
+                                </li>
+                            {% endfor %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item py-2 small fw-bold text-primary" href="{{ url_for('items.index') }}">View All Categories &rarr;</a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#how-it-works">How It Works</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#why-choose-us">Why RentEase</a>
+                    </li>
+                </ul>
 
-                <a href="{{ url_for('auth.register') }}"
-                   class="btn btn-light">
-                    Get Started
-                </a>
-
+                <div class="d-flex align-items-center gap-2">
+                    {% if current_user.is_authenticated %}
+                        <a href="{{ url_for('users.profile') }}" class="btn btn-outline-light btn-sm d-flex align-items-center gap-2">
+                            <i class="bi bi-person-circle"></i>
+                            <span>{{ current_user.username.split(' ')[0] }}</span>
+                        </a>
+                        <a href="{{ url_for(current_user.get_dashboard_url()) }}" class="btn btn-primary btn-sm px-3" style="background-color: #2563EB; border: none;">
+                            <i class="bi bi-speedometer2 me-1"></i> Dashboard
+                        </a>
+                        <a href="{{ url_for('auth.logout') }}" class="btn btn-light btn-sm">
+                            Logout
+                        </a>
+                    {% else %}
+                        <a href="{{ url_for('auth.login') }}" class="btn btn-outline-light btn-sm px-3">
+                            Log In
+                        </a>
+                        <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm px-3" style="background-color: #2563EB; border: none;">
+                            Get Started
+                        </a>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </nav>
 
+    <!-- Global Flash Messages -->
+    <div class="container mt-3">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                    {{ message|safe }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endwith %}
+    </div>
 
-    <!-- Hero Section -->
-    <section class="hero-section text-center">
+    <!-- 1. Hero Section -->
+    <section class="hero-section text-center pt-5 pb-5 position-relative" style="background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);">
+        <div class="container py-4">
+            <div class="mx-auto" style="max-width: 820px;">
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-semibold mb-3">
+                    <i class="bi bi-shield-check me-1"></i> Trusted Peer-to-Peer Rental Community
+                </span>
+                <h1 class="display-4 fw-bold mb-3" style="color: #172554; letter-spacing: -0.5px;">
+                    Rent What You Need.<br>
+                    Share What You Own.
+                </h1>
+                <p class="lead text-secondary mx-auto mb-4" style="max-width: 680px;">
+                    Borrow cameras, drones, tools, camping equipment, workstations, and vehicles from verified neighbors near you. Save up to 70% vs buying.
+                </p>
+            </div>
 
-        <div class="container">
+            <!-- Integrated Marketplace Search Bar -->
+            <div class="mx-auto mt-4" style="max-width: 960px;">
+                <form action="{{ url_for('items.index') }}" method="GET" class="hero-search-wrapper">
+                    <div class="row g-2 align-items-center">
+                        <!-- Keyword input -->
+                        <div class="col-md-5">
+                            <div class="d-flex align-items-center px-3 py-2">
+                                <i class="bi bi-search text-primary fs-5 me-2"></i>
+                                <input type="text" name="q" class="form-control border-0 shadow-none p-0" placeholder="What are you looking to rent? (e.g. DSLR, Drone, Drill)">
+                            </div>
+                        </div>
 
-            <h1>
-                Rent What You Need.<br>
-                Share What You Own.
-            </h1>
+                        <!-- Category dropdown -->
+                        <div class="col-md-3 border-start-md">
+                            <div class="d-flex align-items-center px-3 py-2">
+                                <i class="bi bi-grid text-muted fs-5 me-2"></i>
+                                <select name="category" class="form-select border-0 shadow-none p-0 text-secondary">
+                                    <option value="all">All Categories</option>
+                                    {% for cat in categories %}
+                                        <option value="{{ cat.slug }}">{{ cat.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
 
-            <p>
-                Discover affordable rental items from people around you.
-            </p>
+                        <!-- Location input -->
+                        <div class="col-md-2 border-start-md">
+                            <div class="d-flex align-items-center px-3 py-2">
+                                <i class="bi bi-geo-alt text-danger fs-5 me-2"></i>
+                                <input type="text" name="location" class="form-control border-0 shadow-none p-0" placeholder="City / Area">
+                            </div>
+                        </div>
 
-            <a href="{{ url_for('auth.register') }}"
-               class="btn btn-primary btn-lg">
-                Explore Items
-            </a>
+                        <!-- Search Button -->
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold" style="background-color: #2563EB; border: none; border-radius: 8px;">
+                                <i class="bi bi-search me-1"></i> Search
+                            </button>
+                        </div>
+                    </div>
+                </form>
 
+                <!-- Quick suggestion pills -->
+                <div class="d-flex flex-wrap justify-content-center align-items-center gap-2 mt-3 small text-muted">
+                    <span class="fw-semibold">Popular in Hyderabad:</span>
+                    <a href="{{ url_for('items.index', q='HP Laptop') }}" class="badge bg-white text-secondary text-decoration-none border shadow-sm px-2 py-1">HP Laptop</a>
+                    <a href="{{ url_for('items.index', q='DSLR') }}" class="badge bg-white text-secondary text-decoration-none border shadow-sm px-2 py-1">DSLR Camera</a>
+                    <a href="{{ url_for('items.index', q='Royal Enfield') }}" class="badge bg-white text-secondary text-decoration-none border shadow-sm px-2 py-1">Royal Enfield</a>
+                    <a href="{{ url_for('items.index', q='Projector') }}" class="badge bg-white text-secondary text-decoration-none border shadow-sm px-2 py-1">Projector</a>
+                    <a href="{{ url_for('items.index', q='Chair') }}" class="badge bg-white text-secondary text-decoration-none border shadow-sm px-2 py-1">Office Chair</a>
+                </div>
+            </div>
         </div>
-
     </section>
 
+    <!-- 2. Popular Categories Section -->
+    <section class="py-5 bg-white border-bottom">
+        <div class="container py-2">
+            <div class="d-flex justify-content-between align-items-end mb-4">
+                <div>
+                    <span class="text-primary fw-bold text-uppercase small tracking-wide">Explore By Category</span>
+                    <h2 class="fw-bold mb-0 text-dark">Popular Rental Categories</h2>
+                </div>
+                <a href="{{ url_for('items.index') }}" class="text-primary text-decoration-none fw-semibold small">
+                    View All Categories <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
-    </script>
+            <div class="row g-3">
+                {% for cat in categories %}
+                    <div class="col-6 col-sm-4 col-md-3">
+                        <a href="{{ url_for('items.index', category=cat.slug) }}" class="category-card">
+                            <div class="category-icon-box">
+                                <i class="bi {{ cat.icon }}"></i>
+                            </div>
+                            <h6 class="fw-bold mb-1 text-dark">{{ cat.name }}</h6>
+                            <p class="text-muted small mb-0">{{ cat.items.count() }} items listed</p>
+                        </a>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
 
+    <!-- 3. Featured Rental Items Section -->
+    <section class="py-5 bg-light">
+        <div class="container py-2">
+            <div class="d-flex justify-content-between align-items-end mb-4">
+                <div>
+                    <span class="text-primary fw-bold text-uppercase small tracking-wide">Curated Top Picks</span>
+                    <h2 class="fw-bold mb-0 text-dark">Featured Equipment &amp; Gear</h2>
+                    <p class="text-muted small mb-0">High-demand, top-rated products from verified community owners.</p>
+                </div>
+                <a href="{{ url_for('items.index') }}" class="btn btn-outline-primary btn-sm px-3 fw-semibold">
+                    Browse All ({{ featured_items|length }}+) <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+
+            <div class="row g-4">
+                {% for item in featured_items %}
+                    {% include "items/_item_card.html" %}
+                {% else %}
+                    <div class="col-12 text-center py-5">
+                        <p class="text-muted">No featured items available right now.</p>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- 4. How It Works Section -->
+    <section id="how-it-works" class="py-5 bg-white border-top border-bottom">
+        <div class="container py-4">
+            <div class="text-center mx-auto mb-5" style="max-width: 620px;">
+                <span class="text-primary fw-bold text-uppercase small">Simple &bull; Transparent &bull; Protected</span>
+                <h2 class="fw-bold text-dark mt-1">How RentEase Works</h2>
+                <p class="text-muted">Renting or lending equipment has never been this seamless. Three easy steps to get what you need.</p>
+            </div>
+
+            <div class="row g-4">
+                <!-- Step 1 -->
+                <div class="col-md-4">
+                    <div class="step-card h-100">
+                        <div class="step-number">1</div>
+                        <h5 class="fw-bold text-dark mb-2">Find What You Need</h5>
+                        <p class="text-muted small mb-0">
+                            Search thousands of peer-listed items by location, price, and daily rate. Inspect condition, specs, and reviews before booking.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Step 2 -->
+                <div class="col-md-4">
+                    <div class="step-card h-100">
+                        <div class="step-number">2</div>
+                        <h5 class="fw-bold text-dark mb-2">Book &amp; Secure Deposit</h5>
+                        <p class="text-muted small mb-0">
+                            Select your dates with automatic duration pricing. Payments and refundable security deposits remain protected until item handover.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Step 3 -->
+                <div class="col-md-4">
+                    <div class="step-card h-100">
+                        <div class="step-number">3</div>
+                        <h5 class="fw-bold text-dark mb-2">Enjoy &amp; Return</h5>
+                        <p class="text-muted small mb-0">
+                            Coordinate convenient local pickup or delivery, use the gear for your project or trip, and return on time to release your deposit.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. Recently Added Items Section -->
+    <section class="py-5 bg-light">
+        <div class="container py-2">
+            <div class="d-flex justify-content-between align-items-end mb-4">
+                <div>
+                    <span class="text-primary fw-bold text-uppercase small tracking-wide">Fresh Arrivals</span>
+                    <h2 class="fw-bold mb-0 text-dark">Recently Added Rentals</h2>
+                    <p class="text-muted small mb-0">The newest listings available for rent across all categories.</p>
+                </div>
+                <a href="{{ url_for('items.index', sort='newest') }}" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
+                    View Catalog <i class="bi bi-grid-3x3-gap"></i>
+                </a>
+            </div>
+
+            <div class="row g-4">
+                {% for item in recent_items %}
+                    {% include "items/_item_card.html" %}
+                {% else %}
+                    <div class="col-12 text-center py-5">
+                        <p class="text-muted">No recent items available right now.</p>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- 6. Popular Locations Section -->
+    <section class="py-5 bg-white border-top border-bottom">
+        <div class="container py-3">
+            <div class="text-center mx-auto mb-4" style="max-width: 600px;">
+                <span class="text-primary fw-bold text-uppercase small">Local Communities</span>
+                <h2 class="fw-bold text-dark mt-1">Popular Rental Locations</h2>
+                <p class="text-muted small">Explore products available right in your neighborhood.</p>
+            </div>
+
+            <div class="row g-3 text-center">
+                <div class="col-6 col-md-3">
+                    <a href="{{ url_for('items.index', location='Madhapur') }}" class="card border-0 shadow-sm p-3 rounded-3 text-decoration-none text-dark hover-primary h-100">
+                        <i class="bi bi-buildings text-primary fs-3 mb-2"></i>
+                        <h6 class="fw-bold mb-1">Madhapur &amp; Hitech City</h6>
+                        <span class="text-muted small">Laptops &amp; WFH Gear</span>
+                    </a>
+                </div>
+                <div class="col-6 col-md-3">
+                    <a href="{{ url_for('items.index', location='Gachibowli') }}" class="card border-0 shadow-sm p-3 rounded-3 text-decoration-none text-dark hover-primary h-100">
+                        <i class="bi bi-camera-reels text-primary fs-3 mb-2"></i>
+                        <h6 class="fw-bold mb-1">Gachibowli</h6>
+                        <span class="text-muted small">DSLR &amp; Cars</span>
+                    </a>
+                </div>
+                <div class="col-6 col-md-3">
+                    <a href="{{ url_for('items.index', location='Kondapur') }}" class="card border-0 shadow-sm p-3 rounded-3 text-decoration-none text-dark hover-primary h-100">
+                        <i class="bi bi-scooter text-primary fs-3 mb-2"></i>
+                        <h6 class="fw-bold mb-1">Kondapur &amp; Kukatpally</h6>
+                        <span class="text-muted small">Scooters &amp; Projectors</span>
+                    </a>
+                </div>
+                <div class="col-6 col-md-3">
+                    <a href="{{ url_for('items.index', location='Banjara Hills') }}" class="card border-0 shadow-sm p-3 rounded-3 text-decoration-none text-dark hover-primary h-100">
+                        <i class="bi bi-lamp text-primary fs-3 mb-2"></i>
+                        <h6 class="fw-bold mb-1">Banjara &amp; Jubilee Hills</h6>
+                        <span class="text-muted small">Furniture &amp; Consoles</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7. Why Choose RentEase Section -->
+    <section id="why-choose-us" class="py-5 bg-light">
+        <div class="container py-3">
+            <div class="text-center mx-auto mb-5" style="max-width: 650px;">
+                <span class="text-primary fw-bold text-uppercase small">Trust &bull; Value &bull; Sustainability</span>
+                <h2 class="fw-bold text-dark mt-1">Why Choose RentEase</h2>
+                <p class="text-muted">Built from the ground up for safe, dependable, and enjoyable peer rentals.</p>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-md-6 col-lg-3">
+                    <div class="p-4 bg-white rounded-4 border-0 shadow-sm h-100">
+                        <div class="bg-primary-subtle text-primary p-3 rounded-3 d-inline-block mb-3">
+                            <i class="bi bi-shield-lock-fill fs-3"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Verified Identity</h5>
+                        <p class="text-muted small mb-0">Every owner and renter undergoes profile and phone verification to keep the community safe.</p>
+                    </div>
+                </div>
+
+                <div class="col-md-6 col-lg-3">
+                    <div class="p-4 bg-white rounded-4 border-0 shadow-sm h-100">
+                        <div class="bg-success-subtle text-success p-3 rounded-3 d-inline-block mb-3">
+                            <i class="bi bi-cash-stack fs-3"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Deposit Escrow</h5>
+                        <p class="text-muted small mb-0">Refundable security deposits are handled securely and returned smoothly after safe product return.</p>
+                    </div>
+                </div>
+
+                <div class="col-md-6 col-lg-3">
+                    <div class="p-4 bg-white rounded-4 border-0 shadow-sm h-100">
+                        <div class="bg-warning-subtle text-warning-emphasis p-3 rounded-3 d-inline-block mb-3">
+                            <i class="bi bi-chat-dots-fill fs-3"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Direct Messaging</h5>
+                        <p class="text-muted small mb-0">Coordinate pickup logistics, ask technical questions, and inspect equipment details in real-time chat.</p>
+                    </div>
+                </div>
+
+                <div class="col-md-6 col-lg-3">
+                    <div class="p-4 bg-white rounded-4 border-0 shadow-sm h-100">
+                        <div class="bg-info-subtle text-info-emphasis p-3 rounded-3 d-inline-block mb-3">
+                            <i class="bi bi-recycle fs-3"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Eco &amp; Affordable</h5>
+                        <p class="text-muted small mb-0">Reduce manufacturing waste and avoid purchasing expensive gear that you only need for a few days.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 8. Testimonials Section (Demo Content) -->
+    <section class="py-5 bg-white border-top border-bottom">
+        <div class="container py-3">
+            <div class="text-center mx-auto mb-5" style="max-width: 600px;">
+                <span class="text-primary fw-bold text-uppercase small">Community Stories</span>
+                <h2 class="fw-bold text-dark mt-1">What Our Users Say</h2>
+                <p class="text-muted small">Experiences shared by active RentEase owners and renters.</p>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-md-4">
+                    <div class="p-4 bg-light rounded-4 h-100 border">
+                        <div class="text-warning mb-2">
+                            <i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i>
+                        </div>
+                        <p class="text-secondary small fst-italic mb-3">
+                            "The laptop was in excellent condition. The owner Akash in Madhapur was very helpful and the pickup process was smooth."
+                        </p>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 38px; height: 38px;">S</div>
+                            <div>
+                                <h6 class="fw-bold mb-0 small">Sai Kiran</h6>
+                                <span class="text-muted small" style="font-size: 0.75rem;">Madhapur, Hyderabad &bull; Demo Testimonial</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="p-4 bg-light rounded-4 h-100 border">
+                        <div class="text-warning mb-2">
+                            <i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i>
+                        </div>
+                        <p class="text-secondary small fst-italic mb-3">
+                            "Booked the DSLR camera for a weekend photoshoot in Gachibowli. Great experience, saved over ₹1,20,000 vs buying!"
+                        </p>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="bg-success text-white rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 38px; height: 38px;">P</div>
+                            <div>
+                                <h6 class="fw-bold mb-0 small">Priya Sharma</h6>
+                                <span class="text-muted small" style="font-size: 0.75rem;">Gachibowli, Hyderabad &bull; Demo Testimonial</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="p-4 bg-light rounded-4 h-100 border">
+                        <div class="text-warning mb-2">
+                            <i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i>
+                        </div>
+                        <p class="text-secondary small fst-italic mb-3">
+                            "The owner was friendly and returned my security deposit promptly. Earned ₹12,500 last month lending my tools and bike!"
+                        </p>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="bg-info text-white rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 38px; height: 38px;">K</div>
+                            <div>
+                                <h6 class="fw-bold mb-0 small">Kavya Nair</h6>
+                                <span class="text-muted small" style="font-size: 0.75rem;">Hitech City, Hyderabad &bull; Demo Testimonial</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 9. Call to Action Section for Owners -->
+    <section class="py-5" style="background: linear-gradient(135deg, #1E40AF 0%, #2563EB 100%); color: #ffffff;">
+        <div class="container py-4 text-center">
+            <h2 class="display-6 fw-bold mb-3">Have Gear Sitting Idle?</h2>
+            <p class="lead mx-auto mb-4" style="max-width: 650px; opacity: 0.95;">
+                Join hundreds of owners earning regular monthly income by lending their cameras, equipment, vehicles, and tools to trusted neighbors.
+            </p>
+            <div class="d-flex justify-content-center gap-3">
+                <a href="{{ url_for('auth.register') }}" class="btn btn-light btn-lg px-4 fw-bold text-primary shadow">
+                    <i class="bi bi-plus-circle me-1"></i> Start Lending Today
+                </a>
+                <a href="{{ url_for('items.index') }}" class="btn btn-outline-light btn-lg px-4">
+                    Explore Marketplace
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- 10. Footer Section -->
+    <footer class="bg-dark text-white pt-5 pb-4">
+        <div class="container">
+            <div class="row g-4 pb-4 border-bottom border-secondary border-opacity-25">
+                <div class="col-lg-4 col-md-6">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <div class="auth-brand-icon bg-primary text-white" style="width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+                            <i class="bi bi-arrow-repeat fs-5"></i>
+                        </div>
+                        <h4 class="fw-bold mb-0">RentEase</h4>
+                    </div>
+                    <p class="text-secondary small mb-3">
+                        RentEase is the modern peer-to-peer equipment and belongings rental marketplace. Rent what you need, share what you own, and earn with peace of mind.
+                    </p>
+                    <div class="d-flex gap-3 text-secondary">
+                        <a href="#" class="text-secondary hover-primary"><i class="bi bi-facebook fs-5"></i></a>
+                        <a href="#" class="text-secondary hover-primary"><i class="bi bi-twitter-x fs-5"></i></a>
+                        <a href="#" class="text-secondary hover-primary"><i class="bi bi-instagram fs-5"></i></a>
+                        <a href="#" class="text-secondary hover-primary"><i class="bi bi-linkedin fs-5"></i></a>
+                    </div>
+                </div>
+
+                <div class="col-lg-2 col-md-3 col-6">
+                    <h6 class="fw-bold mb-3 text-white">Categories</h6>
+                    <ul class="list-unstyled small text-secondary">
+                        {% for cat in categories[:6] %}
+                            <li class="mb-2">
+                                <a href="{{ url_for('items.index', category=cat.slug) }}" class="text-secondary text-decoration-none hover-primary">
+                                    {{ cat.name }}
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <div class="col-lg-2 col-md-3 col-6">
+                    <h6 class="fw-bold mb-3 text-white">Platform</h6>
+                    <ul class="list-unstyled small text-secondary">
+                        <li class="mb-2"><a href="{{ url_for('items.index') }}" class="text-secondary text-decoration-none hover-primary">Browse Marketplace</a></li>
+                        <li class="mb-2"><a href="#how-it-works" class="text-secondary text-decoration-none hover-primary">How It Works</a></li>
+                        <li class="mb-2"><a href="#why-choose-us" class="text-secondary text-decoration-none hover-primary">Trust &amp; Safety</a></li>
+                        <li class="mb-2"><a href="{{ url_for('auth.login') }}" class="text-secondary text-decoration-none hover-primary">Sign In</a></li>
+                        <li class="mb-2"><a href="{{ url_for('auth.register') }}" class="text-secondary text-decoration-none hover-primary">Create Account</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-lg-4 col-md-12">
+                    <h6 class="fw-bold mb-3 text-white">Security &amp; Guarantee</h6>
+                    <p class="text-secondary small mb-3">
+                        All transactions are encrypted with CSRF protection, secure passwords, verified accounts, and escrow deposits.
+                    </p>
+                    <div class="p-3 bg-secondary bg-opacity-10 rounded-3 border border-secondary border-opacity-25 small text-secondary">
+                        <i class="bi bi-patch-check-fill text-success me-2"></i> Verified Peer Marketplace &bull; 100% Guaranteed Deposits
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center pt-3 text-secondary small">
+                <div>&copy; 2026 RentEase Marketplace Inc. All rights reserved.</div>
+                <div class="d-flex gap-3 mt-2 mt-sm-0">
+                    <a href="#" class="text-secondary text-decoration-none hover-primary">Privacy Policy</a>
+                    <a href="#" class="text-secondary text-decoration-none hover-primary">Terms of Service</a>
+                    <a href="#" class="text-secondary text-decoration-none hover-primary">Contact Support</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Bootstrap 5 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 </body>
 </html>

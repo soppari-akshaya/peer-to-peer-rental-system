@@ -1,0 +1,191 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Booking #BK-{{ booking.id }} | RentEase{% endblock %}
+{% block page_title %}Booking #BK-{{ booking.id }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <span class="badge border {{ booking.status_badge_class }} fs-6 mb-2">{{ booking.display_status }}</span>
+                    <h4 class="fw-bold text-dark mb-0">Booking #BK-{{ booking.id }} — {{ booking.item.title }}</h4>
+                    <span class="text-muted small">Created {{ booking.created_at|datetime_ist }}</span>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('chat.start_conversation', item_id=booking.item_id) }}" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-chat-dots me-1"></i> Open Chat
+                    </a>
+                    {% if current_user.is_renter %}
+                        <a href="{{ url_for('bookings.renter_bookings') }}" class="btn btn-outline-secondary btn-sm">Back to Bookings</a>
+                    {% elif current_user.is_owner %}
+                        <a href="{{ url_for('bookings.owner_bookings') }}" class="btn btn-outline-secondary btn-sm">Back to Bookings</a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="row g-4 mt-2">
+                <!-- Schedule & Parties -->
+                <div class="col-md-6">
+                    <div class="p-3 bg-light rounded-3 border h-100 small">
+                        <h6 class="fw-bold text-dark mb-3">Rental Details</h6>
+                        <p class="mb-2"><strong>Pickup Date:</strong> {{ booking.start_date|date_in }}</p>
+                        <p class="mb-2"><strong>Return Date:</strong> {{ booking.end_date|date_in }}</p>
+                        <p class="mb-2"><strong>Duration:</strong> {{ booking.total_days }} day(s)</p>
+                        <p class="mb-2"><strong>Renter:</strong> {{ booking.renter.username }} ({{ booking.renter.email }})</p>
+                        <p class="mb-0"><strong>Owner:</strong> {{ booking.owner.username }} ({{ booking.owner.email }})</p>
+                        {% if booking.notes %}
+                            <hr>
+                            <div><strong>Notes:</strong> {{ booking.notes }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Payment Summary -->
+                <div class="col-md-6">
+                    <div class="p-3 bg-light rounded-3 border h-100 small">
+                        <h6 class="fw-bold text-dark mb-3">Payment &amp; Deposit Summary</h6>
+                        <div class="d-flex justify-content-between mb-1"><span>Rental Amount:</span><strong>{{ booking.rental_amount|inr }}</strong></div>
+                        <div class="d-flex justify-content-between mb-1"><span>Security Deposit:</span><strong class="text-success">{{ booking.security_deposit|inr }}</strong></div>
+                        <div class="d-flex justify-content-between border-top pt-2 mt-2 fs-6"><span>Total Payable:</span><strong class="text-primary">{{ booking.total_amount|inr }}</strong></div>
+
+                        {% if booking.payment %}
+                            <hr>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span>Payment Status:</span>
+                                <span class="badge border {{ booking.payment.status_badge_class }}">{{ booking.payment.status }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span>Deposit Status:</span>
+                                <span class="badge border {{ booking.payment.deposit_badge_class }}">{{ booking.payment.deposit_status }}</span>
+                            </div>
+                            <div class="text-muted mt-1" style="font-size: 0.75rem;">
+                                Order: <code>{{ booking.payment.gateway_order_id or '—' }}</code> &bull; Payment: <code>{{ booking.payment.gateway_payment_id or booking.payment.transaction_id }}</code>
+                            </div>
+                        {% endif %}
+
+                        {% if current_user.is_renter and booking.is_awaiting_payment and (not booking.payment or booking.payment.status != 'Successful') %}
+                            {% if booking.payment and booking.payment.status == 'Failed' %}
+                                <a href="{{ url_for('payments.checkout', booking_id=booking.id, autostart=1) }}" class="btn btn-warning text-dark btn-sm w-100 mt-3 fw-bold">
+                                    <i class="bi bi-arrow-clockwise me-1"></i> Retry Payment via Razorpay
+                                </a>
+                            {% else %}
+                                <a href="{{ url_for('payments.checkout', booking_id=booking.id, autostart=1) }}" class="btn btn-success btn-sm w-100 mt-3 fw-bold">
+                                    <i class="bi bi-credit-card me-1"></i> Pay Now via Razorpay
+                                </a>
+                            {% endif %}
+                        {% elif booking.status == 'Confirmed' and booking.payment and booking.payment.status == 'Successful' %}
+                            <div class="alert alert-success py-2 px-3 small mt-3 mb-0">
+                                <i class="bi bi-check-circle-fill me-1"></i> Confirmed – Payment Successful.
+                            </div>
+                        {% elif booking.status == 'Cancelled' %}
+                            <div class="alert alert-secondary py-2 px-3 small mt-3 mb-0">
+                                <i class="bi bi-slash-circle me-1"></i> Booking Cancelled.
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Controls: Approval, Handover, Return -->
+            <div class="mt-4 pt-3 border-top">
+                <h6 class="fw-bold text-dark mb-3">Workflow &amp; Handover Tracking</h6>
+
+                <div class="row g-3">
+                    <!-- Pickup Tracking -->
+                    <div class="col-md-6">
+                        <div class="p-3 border rounded-3 small h-100">
+                            <div class="fw-bold mb-2"><i class="bi bi-box-arrow-right text-primary me-1"></i> Pickup Handover</div>
+                            <div class="mb-1">Owner Handover: {% if booking.pickup_confirmed_owner %}<span class="text-success fw-bold">Confirmed</span>{% else %}<span class="text-muted">Pending</span>{% endif %}</div>
+                            <div class="mb-2">Renter Receipt: {% if booking.pickup_confirmed_renter %}<span class="text-success fw-bold">Confirmed</span>{% else %}<span class="text-muted">Pending</span>{% endif %}</div>
+
+                            {% if current_user.is_owner and booking.status == 'Confirmed' and not booking.pickup_confirmed_owner %}
+                                <form method="POST" action="{{ url_for('bookings.confirm_pickup_owner', booking_id=booking.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-primary btn-sm">Confirm Handover to Renter</button>
+                                </form>
+                            {% elif current_user.is_renter and booking.status == 'Confirmed' and not booking.pickup_confirmed_renter %}
+                                <form method="POST" action="{{ url_for('bookings.confirm_pickup_renter', booking_id=booking.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-primary btn-sm">Confirm Item Received</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Return Tracking -->
+                    <div class="col-md-6">
+                        <div class="p-3 border rounded-3 small h-100">
+                            <div class="fw-bold mb-2"><i class="bi bi-arrow-return-left text-success me-1"></i> Return &amp; Inspection</div>
+                            <div class="mb-1">Renter Returned: {% if booking.return_confirmed_renter %}<span class="text-success fw-bold">Confirmed</span>{% else %}<span class="text-muted">Pending</span>{% endif %}</div>
+                            <div class="mb-2">Owner Inspected: {% if booking.return_confirmed_owner %}<span class="text-success fw-bold">{{ booking.return_condition }}</span>{% else %}<span class="text-muted">Pending</span>{% endif %}</div>
+
+                            {% if current_user.is_renter and booking.status == 'Active' and not booking.return_confirmed_renter %}
+                                <form method="POST" action="{{ url_for('bookings.confirm_return_renter', booking_id=booking.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-success btn-sm">Mark Item Returned</button>
+                                </form>
+                            {% elif current_user.is_owner and booking.status == 'Active' and not booking.return_confirmed_owner %}
+                                <form method="POST" action="{{ url_for('bookings.confirm_return_owner', booking_id=booking.id) }}" class="d-flex gap-2">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <select name="return_condition" class="form-select form-select-sm">
+                                        <option value="Good">Good Condition</option>
+                                        <option value="Minor Wear">Minor Wear</option>
+                                        <option value="Damaged">Damaged (Flag Issue)</option>
+                                    </select>
+                                    <button type="submit" class="btn btn-success btn-sm text-nowrap">Confirm Return</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Renter Cancel -->
+                {% if current_user.is_renter and (booking.is_awaiting_payment or booking.status == 'Confirmed') %}
+                    <div class="mt-3">
+                        <form method="POST" action="{{ url_for('bookings.cancel_booking', booking_id=booking.id) }}" onsubmit="return confirm('Cancel this booking?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Cancel Booking</button>
+                        </form>
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- Review Section after Completion -->
+            {% if booking.status == 'Completed' and not user_reviewed %}
+                <div class="mt-4 pt-3 border-top">
+                    <h6 class="fw-bold text-dark mb-2">Leave a Review</h6>
+                    <form method="POST" action="{{ url_for('reviews.submit_review', booking_id=booking.id) }}" class="row g-2 align-items-end">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Rating (1-5)</label>
+                            <select name="rating" class="form-select form-select-sm">
+                                <option value="5">5 ★ - Excellent</option>
+                                <option value="4">4 ★ - Good</option>
+                                <option value="3">3 ★ - Average</option>
+                                <option value="2">2 ★ - Fair</option>
+                                <option value="1">1 ★ - Poor</option>
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label small fw-bold">Your Feedback</label>
+                            <input type="text" name="comment" class="form-control form-control-sm" placeholder="Share your experience..." required>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary btn-sm w-100">Submit Review</button>
+                        </div>
+                    </form>
+                </div>
+            {% endif %}
+
+            <!-- Report Dispute link -->
+            <div class="mt-3 text-end">
+                <a href="{{ url_for('disputes.create_dispute', booking_id=booking.id) }}" class="small text-danger text-decoration-none">
+                    <i class="bi bi-exclamation-triangle me-1"></i> Report an Issue / Raise Dispute
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

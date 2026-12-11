@@ -1,0 +1,45 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Manage Categories | RentEase Admin{% endblock %}
+{% block page_title %}Categories{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <h5 class="fw-bold mb-3">Add Category</h5>
+            <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Name</label>
+                    <input type="text" name="name" class="form-control form-control-sm" required placeholder="e.g. Camping & Outdoors">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Bootstrap Icon Class</label>
+                    <input type="text" name="icon" class="form-control form-control-sm" value="bi-box">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Description</label>
+                    <textarea name="description" class="form-control form-control-sm" rows="2"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm w-100">Add Category</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light"><tr><th class="ps-4">Category</th><th>Slug</th><th>Items Count</th></tr></thead>
+                <tbody>
+                    {% for c in categories %}
+                        <tr>
+                            <td class="ps-4 fw-bold"><i class="bi {{ c.icon }} text-primary me-2"></i>{{ c.name }}</td>
+                            <td><code>{{ c.slug }}</code></td>
+                            <td>{{ c.items.count() }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

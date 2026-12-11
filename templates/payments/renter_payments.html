@@ -1,0 +1,102 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}My Payments &amp; Deposits | RentEase{% endblock %}
+{% block page_title %}Payments &amp; Deposits{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Total Paid</div>
+            <h3 class="fw-bold text-primary mb-0">{{ total_paid|inr }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Deposits Collected / Pending Refund</div>
+            <h3 class="fw-bold text-warning mb-0">{{ held_deposits|inr }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card shadow-sm">
+            <div class="text-muted small fw-semibold">Deposits Refunded</div>
+            <h3 class="fw-bold text-success mb-0">{{ refunded_total|inr }}</h3>
+        </div>
+    </div>
+</div>
+
+{% if payments %}
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="card-header bg-white border-bottom py-3">
+            <h6 class="fw-bold mb-0">Payment &amp; Security Deposit History</h6>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Booking / Item</th>
+                        <th>Order &amp; Payment ID</th>
+                        <th>Rental</th>
+                        <th>Deposit</th>
+                        <th>Total</th>
+                        <th>Payment Date</th>
+                        <th>Payment Status</th>
+                        <th>Deposit / Refund Status</th>
+                        <th class="text-end pe-4">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                        <tr>
+                            <td class="ps-4">
+                                <div class="fw-bold text-dark">#BK-{{ p.booking_id }} &bull; {{ p.booking.item.title }}</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">{{ p.payment_method }}</div>
+                            </td>
+                            <td>
+                                <div class="text-muted" style="font-size: 0.72rem;">Ord: <code>{{ p.gateway_order_id or '—' }}</code></div>
+                                <div class="text-muted" style="font-size: 0.72rem;">Pay: <code>{{ p.gateway_payment_id or p.transaction_id }}</code></div>
+                            </td>
+                            <td>{{ p.rental_amount|inr }}</td>
+                            <td>{{ p.security_deposit|inr }}</td>
+                            <td class="fw-bold">{{ p.total_amount|inr }}</td>
+                            <td>{{ (p.paid_at or p.created_at)|date_in }}</td>
+                            <td>
+                                <span class="badge border {{ p.status_badge_class }}">{{ p.status }}</span>
+                                {% if p.failure_reason and p.status == 'Failed' %}
+                                    <div class="text-danger" style="font-size: 0.7rem;">{{ p.failure_reason }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge border {{ p.deposit_badge_class }}">{{ p.deposit_status }}</span>
+                                {% if p.refund_id %}
+                                    <div class="text-success" style="font-size: 0.7rem;">Rfnd: <code>{{ p.refund_id }}</code> ({{ p.refund_status }})</div>
+                                {% endif %}
+                                {% if p.deduction_amount and p.deduction_amount > 0 %}
+                                    <div class="text-danger" style="font-size: 0.72rem;">Deducted: {{ p.deduction_amount|inr }} ({{ p.deduction_reason }})</div>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-4">
+                                {% if p.status != 'Successful' and p.booking.is_awaiting_payment %}
+                                    {% if p.status == 'Failed' %}
+                                        <a href="{{ url_for('payments.checkout', booking_id=p.booking_id, autostart=1) }}" class="btn btn-warning text-dark btn-sm py-0 px-2 fw-bold">Retry Payment</a>
+                                    {% else %}
+                                        <a href="{{ url_for('payments.checkout', booking_id=p.booking_id, autostart=1) }}" class="btn btn-success btn-sm py-0 px-2 fw-bold">Pay Now</a>
+                                    {% endif %}
+                                {% else %}
+                                    <a href="{{ url_for('bookings.detail', booking_id=p.booking_id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Booking</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-credit-card fs-1 text-muted opacity-50"></i>
+        <h5 class="fw-bold mt-3">No Payment Records Yet</h5>
+        <p class="text-muted small mb-0">Your rental checkout transactions and security deposit statuses will appear here.</p>
+    </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}My Bookings | RentEase{% endblock %}
+{% block page_title %}My Bookings{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">My Bookings</h3>
+        <p class="text-muted small mb-0">Track approvals, complete Razorpay payments, and manage active rentals.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-1">
+        {% for st in ['all', 'Payment Pending', 'Confirmed', 'Active', 'Completed', 'Cancelled'] %}
+            <a href="{{ url_for('bookings.renter_bookings', status=st) }}" class="btn btn-sm {% if status_filter == st %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                {% if st == 'all' %}All{% else %}{{ st }}{% endif %}
+            </a>
+        {% endfor %}
+    </div>
+</div>
+
+{% if pending_pay_count and pending_pay_count > 0 %}
+    <div class="alert alert-info border-info-subtle d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 shadow-sm">
+        <div class="small">
+            <i class="bi bi-credit-card-fill me-2"></i>
+            You have <strong>{{ pending_pay_count }}</strong> booking{{ 's' if pending_pay_count > 1 else '' }} in <strong>Payment Pending</strong> status. Click <strong>Pay Now</strong> to complete your Razorpay payment and confirm your rental.
+        </div>
+    </div>
+{% endif %}
+
+{% if bookings %}
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Item</th>
+                        <th>Owner</th>
+                        <th>Rental Dates</th>
+                        <th>Rental Price</th>
+                        <th>Security Deposit</th>
+                        <th>Total</th>
+                        <th>Booking Status</th>
+                        <th>Payment Status</th>
+                        <th class="text-end pe-4">Next Step / Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in bookings %}
+                        <tr>
+                            <td class="ps-4">
+                                <div class="d-flex align-items-center gap-2">
+                                    <img src="{{ b.item.get_image() }}" alt="{{ b.item.title }}" class="rounded" style="width: 48px; height: 48px; object-fit: cover;">
+                                    <div>
+                                        <div class="fw-bold text-dark">{{ b.item.title }}</div>
+                                        <div class="text-muted" style="font-size: 0.75rem;">#BK-{{ b.id }} &bull; {{ b.total_days }} day(s)</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>{{ b.owner.username }}</td>
+                            <td>{{ b.start_date|date_in }} – {{ b.end_date|date_in }}</td>
+                            <td class="fw-semibold">{{ b.rental_amount|inr }}</td>
+                            <td class="text-success fw-semibold">{{ b.security_deposit|inr }}</td>
+                            <td class="fw-bold text-primary">{{ b.total_amount|inr }}</td>
+                            <td><span class="badge border {{ b.status_badge_class }}">{{ b.display_status }}</span></td>
+                            <td>
+                                {% if b.payment %}
+                                    <span class="badge border {{ b.payment.status_badge_class }}">{{ b.payment.status }}</span>
+                                    {% if b.payment.deposit_status in ['Refund Pending', 'Pending Refund', 'Refunded'] %}
+                                        <div class="text-muted mt-1" style="font-size: 0.7rem;">Deposit: {{ b.payment.deposit_status }}</div>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="badge bg-light text-secondary border">Not Initiated</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="d-inline-flex flex-wrap justify-content-end align-items-center gap-1">
+                                    {% if b.is_awaiting_payment and (not b.payment or b.payment.status != 'Successful') %}
+                                        {% if b.payment and b.payment.status == 'Failed' %}
+                                            <a href="{{ url_for('payments.checkout', booking_id=b.id, autostart=1) }}" class="btn btn-warning text-dark btn-sm py-1 px-2 fw-bold shadow-sm">
+                                                <i class="bi bi-arrow-clockwise me-1"></i> Retry Payment
+                                            </a>
+                                        {% else %}
+                                            <a href="{{ url_for('payments.checkout', booking_id=b.id, autostart=1) }}" class="btn btn-success btn-sm py-1 px-3 fw-bold shadow-sm">
+                                                <i class="bi bi-credit-card me-1"></i> Pay Now
+                                            </a>
+                                        {% endif %}
+                                    {% elif b.status == 'Confirmed' and b.payment and b.payment.status == 'Successful' %}
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Confirmed – Payment Successful</span>
+                                    {% elif b.status == 'Rejected' %}
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Booking Rejected</span>
+                                    {% elif b.status == 'Cancelled' %}
+                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Booking Cancelled</span>
+                                    {% endif %}
+
+                                    <a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Details</a>
+                                    {% if b.is_awaiting_payment or b.status == 'Confirmed' %}
+                                        <form method="POST" action="{{ url_for('bookings.cancel_booking', booking_id=b.id) }}" onsubmit="return confirm('Cancel this booking?');">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Cancel</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+        <i class="bi bi-calendar-x fs-1 text-primary opacity-50"></i>
+        <h5 class="fw-bold mt-3">No Bookings Found</h5>
+        <p class="text-muted small mx-auto mb-3" style="max-width: 420px;">You don't have any bookings matching this filter yet.</p>
+        <div>
+            <a href="{{ url_for('items.index') }}" class="btn btn-primary btn-sm px-4" style="background-color: #2563EB; border: none;">Browse Items</a>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,106 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Confirm Booking Request | RentEase{% endblock %}
+{% block page_title %}Review Booking Request{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <span class="badge bg-primary text-white px-3 py-1 rounded-pill mb-2">Step 1 of 2 &bull; Review &amp; Proceed to Payment</span>
+                    <h4 class="fw-bold mb-0 text-dark">Confirm Booking Details</h4>
+                </div>
+                <a href="{{ url_for('items.details', item_id=item.id) }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> Edit Dates
+                </a>
+            </div>
+
+            <div class="row g-3 p-3 bg-light rounded-3 mb-4 align-items-center border">
+                <div class="col-auto">
+                    <img src="{{ item.get_image() }}" alt="{{ item.title }}" class="rounded-3 shadow-sm" style="width: 84px; height: 84px; object-fit: cover;">
+                </div>
+                <div class="col">
+                    <span class="badge bg-secondary-subtle text-secondary small mb-1">{{ item.category_ref.name if item.category_ref else 'Gear' }}</span>
+                    <h5 class="fw-bold text-dark mb-1">{{ item.title }}</h5>
+                    <div class="text-muted small">
+                        <i class="bi bi-person-circle text-primary me-1"></i> Owner: <strong>{{ item.owner.username }}</strong> &bull;
+                        <i class="bi bi-geo-alt text-danger me-1"></i> {{ item.location }}
+                    </div>
+                </div>
+                <div class="col-auto text-end">
+                    <span class="fs-5 fw-bold text-primary">{{ item.formatted_daily_price }}</span>
+                    <span class="text-muted small d-block">/ day</span>
+                </div>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-md-6">
+                    <div class="p-3 border rounded-3 h-100">
+                        <h6 class="fw-bold text-dark mb-3"><i class="bi bi-calendar3 text-primary me-2"></i> Rental Schedule</h6>
+                        <div class="mb-2">
+                            <span class="text-muted small">Pickup / Start Date:</span>
+                            <div class="fw-bold text-dark">{{ start_date[8:10] }}/{{ start_date[5:7] }}/{{ start_date[0:4] }}</div>
+                        </div>
+                        <div class="mb-2">
+                            <span class="text-muted small">Return / End Date:</span>
+                            <div class="fw-bold text-dark">{{ end_date[8:10] }}/{{ end_date[5:7] }}/{{ end_date[0:4] }}</div>
+                        </div>
+                        <div>
+                            <span class="text-muted small">Duration:</span>
+                            <div class="fw-bold text-primary">{{ total_days }} day{% if total_days > 1 %}s{% endif %} ({{ pricing_tier }})</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="p-3 border rounded-3 h-100 bg-light-subtle">
+                        <h6 class="fw-bold text-dark mb-3"><i class="bi bi-receipt text-primary me-2"></i> Verified Backend Summary</h6>
+                        <div class="d-flex justify-content-between text-muted small mb-1">
+                            <span>Rental Amount ({{ total_days }} days)</span>
+                            <span class="fw-semibold text-dark">{{ rental_amount|inr }}</span>
+                        </div>
+                        {% if platform_fee and platform_fee > 0 %}
+                        <div class="d-flex justify-content-between text-muted small mb-1">
+                            <span>Platform Charge</span>
+                            <span class="fw-semibold text-dark">{{ platform_fee|inr }}</span>
+                        </div>
+                        {% endif %}
+                        <div class="d-flex justify-content-between text-muted small mb-2">
+                            <span>Security Deposit (Refundable)</span>
+                            <span class="fw-semibold text-success">{{ (item.security_deposit or 0)|inr }}</span>
+                        </div>
+                        <hr class="my-2">
+                        <div class="d-flex justify-content-between fw-bold text-dark fs-5">
+                            <span>Total Payable</span>
+                            <span class="text-primary">{{ total_payable|inr }}</span>
+                        </div>
+                        <small class="text-muted d-block mt-2" style="font-size: 0.75rem;">
+                            <i class="bi bi-shield-check text-success"></i> Deposit is refunded after safe return confirmation.
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ url_for('bookings.request_booking', item_id=item.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="start_date" value="{{ start_date }}">
+                <input type="hidden" name="end_date" value="{{ end_date }}">
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Message / Pickup Notes for Owner (Optional)</label>
+                    <textarea name="notes" class="form-control" rows="2" placeholder="Let the owner know your preferred pickup time or project details..."></textarea>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center">
+                    <a href="{{ url_for('items.details', item_id=item.id) }}" class="btn btn-outline-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold" style="background-color: #2563EB; border: none;">
+                        <i class="bi bi-check-circle me-1"></i> Create Booking &amp; Proceed to Payment
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

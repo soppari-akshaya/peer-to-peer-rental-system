@@ -1,0 +1,214 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Renter Dashboard | RentEase{% endblock %}
+{% block page_title %}Renter Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">Welcome back, {{ current_user.username }}!</h3>
+        <p class="text-muted small mb-0">Track your bookings, upcoming pickups, wishlist items, and rental transactions.</p>
+    </div>
+<a href="{{ url_for('items.index') }}" class="btn btn-primary btn-sm px-3 py-2 fw-semibold" style="background-color: #2563EB; border: none;">
+        <i class="bi bi-search me-1"></i> Browse Rental Marketplace
+    </a>
+</div>
+
+{% if approved_unpaid_bookings %}
+    <div class="alert alert-info border-info-subtle shadow-sm rounded-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h6 class="fw-bold mb-1"><i class="bi bi-credit-card-2-front me-2"></i>Complete Payment for Pending Bookings</h6>
+                <p class="small mb-0">
+                    You have {{ approved_unpaid_bookings|length }} booking{{ 's' if approved_unpaid_bookings|length > 1 else '' }} awaiting payment. Pay via Razorpay to confirm:
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                {% for ab in approved_unpaid_bookings %}
+                    <a href="{{ url_for('payments.checkout', booking_id=ab.id, autostart=1) }}" class="btn btn-success btn-sm fw-bold px-3">
+                        {% if ab.payment and ab.payment.status == 'Failed' %}Retry Payment{% else %}Pay Now{% endif %}: {{ ab.item.title }} ({{ ab.total_amount|inr }})
+                    </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+{% endif %}
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="stat-card shadow-sm">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="text-muted small fw-semibold">Total Bookings</span>
+                <div class="stat-icon bg-primary-subtle text-primary"><i class="bi bi-calendar-check"></i></div>
+            </div>
+            <h3 class="fw-bold text-dark mb-0">{{ stats.total_bookings }}</h3>
+            <div class="small text-muted mt-1">{{ stats.pending_bookings }} payment pending</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-md-3">
+        <div class="stat-card shadow-sm">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="text-muted small fw-semibold">Active Bookings</span>
+                <div class="stat-icon bg-info-subtle text-info-emphasis"><i class="bi bi-box-arrow-in-right"></i></div>
+            </div>
+            <h3 class="fw-bold text-primary mb-0">{{ stats.active_bookings }}</h3>
+            <div class="small text-muted mt-1">Currently in possession</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-md-3">
+        <div class="stat-card shadow-sm">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="text-muted small fw-semibold">Upcoming Bookings</span>
+                <div class="stat-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-clock"></i></div>
+            </div>
+            <h3 class="fw-bold text-warning mb-0">{{ stats.upcoming_bookings }}</h3>
+            <div class="small text-muted mt-1">Confirmed pickups ahead</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-md-3">
+        <div class="stat-card shadow-sm">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="text-muted small fw-semibold">Completed Rentals</span>
+                <div class="stat-icon bg-success-subtle text-success"><i class="bi bi-check2-circle"></i></div>
+            </div>
+            <h3 class="fw-bold text-success mb-0">{{ stats.completed_rentals }}</h3>
+            <div class="small text-muted mt-1">Spent: {{ stats.total_spending|inr }} &bull; Deposits Held: {{ stats.held_deposits|inr }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Panels Row -->
+<div class="row g-4 mb-4">
+    <!-- Recent Bookings -->
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-journal-text text-primary me-2"></i>Recent Bookings</h6>
+                <a href="{{ url_for('bookings.renter_bookings') }}" class="small text-primary text-decoration-none fw-semibold">View All &rarr;</a>
+            </div>
+            <div class="card-body p-0">
+                {% if recent_bookings %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Item</th>
+                                    <th>Dates</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th class="text-end pe-3">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for b in recent_bookings %}
+                                    <tr>
+                                        <td class="ps-3">
+                                            <div class="fw-semibold text-dark">{{ b.item.title }}</div>
+                                            <div class="text-muted" style="font-size: 0.75rem;">Owner: {{ b.owner.username }}</div>
+                                        </td>
+                                        <td>{{ b.start_date|date_in }} – {{ b.end_date|date_in }}</td>
+                                        <td>
+                                            <div class="fw-semibold text-primary">{{ b.total_amount|inr }}</div>
+                                            <div class="text-muted" style="font-size: 0.7rem;">Dep: {{ b.security_deposit|inr }}</div>
+                                        </td>
+                                        <td><span class="badge border {{ b.status_badge_class }}">{{ b.display_status }}</span></td>
+                                        <td class="text-end pe-3">
+                                            <div class="d-inline-flex align-items-center gap-1">
+                                                {% if b.is_awaiting_payment and (not b.payment or b.payment.status != 'Successful') %}
+                                                    {% if b.payment and b.payment.status == 'Failed' %}
+                                                        <a href="{{ url_for('payments.checkout', booking_id=b.id, autostart=1) }}" class="btn btn-warning text-dark btn-sm py-0 px-2 fw-bold">Retry Payment</a>
+                                                    {% else %}
+                                                        <a href="{{ url_for('payments.checkout', booking_id=b.id, autostart=1) }}" class="btn btn-success btn-sm py-0 px-2 fw-bold">Pay Now</a>
+                                                    {% endif %}
+                                                {% elif b.status == 'Confirmed' and b.payment and b.payment.status == 'Successful' %}
+                                                    <span class="text-success fw-semibold" style="font-size: 0.72rem;">Confirmed – Payment Successful</span>
+                                                {% elif b.status == 'Cancelled' %}
+                                                    <span class="text-muted" style="font-size: 0.72rem;">Booking Cancelled</span>
+                                                {% endif %}
+                                                <a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5 px-3">
+                        <i class="bi bi-calendar-x fs-1 text-muted opacity-50"></i>
+                        <h6 class="fw-bold mt-2 mb-1">No Bookings Yet</h6>
+                        <p class="text-muted small mb-3">Explore our marketplace and book your first item today.</p>
+                        <a href="{{ url_for('items.index') }}" class="btn btn-primary btn-sm px-3" style="background-color: #2563EB; border: none;">Browse Marketplace</a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Upcoming Pickups & Returns + Notifications -->
+    <div class="col-lg-4 d-flex flex-column gap-4">
+        <div class="card border-0 shadow-sm rounded-4 bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-calendar-event text-primary me-2"></i>Upcoming Pickups &amp; Returns</h6>
+            </div>
+            <div class="card-body">
+                {% if upcoming_schedule %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for s in upcoming_schedule %}
+                            <a href="{{ url_for('bookings.detail', booking_id=s.id) }}" class="p-2 rounded-3 bg-light border text-decoration-none text-dark d-block">
+                                <div class="d-flex justify-content-between small fw-bold">
+                                    <span class="text-truncate me-2">{{ s.item.title }}</span>
+                                    <span class="badge border {{ s.status_badge_class }}">{{ s.status }}</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.75rem;">
+                                    Pickup: {{ s.start_date|date_in }} &bull; Return: {{ s.end_date|date_in }}
+                                </div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted small mb-0">No upcoming pickups or returns scheduled.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-bell text-primary me-2"></i>Notifications</h6>
+                <a href="{{ url_for('notifications.index') }}" class="small text-decoration-none">All</a>
+            </div>
+            <div class="card-body">
+                {% if recent_notifications %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for n in recent_notifications %}
+                            <div class="p-2 rounded-3 border {% if not n.is_read %}bg-primary-subtle bg-opacity-25{% else %}bg-light{% endif %} small">
+                                <div class="fw-semibold text-dark">{{ n.title }}</div>
+                                <div class="text-muted" style="font-size: 0.76rem;">{{ n.message }}</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted small mb-0">You are all caught up!</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recommended Marketplace Items -->
+<div class="card border-0 shadow-sm rounded-4 bg-white p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold text-dark mb-0">Top Rated Items Ready to Rent</h5>
+        <a href="{{ url_for('items.index') }}" class="small text-primary text-decoration-none fw-semibold">Explore All &rarr;</a>
+    </div>
+    <div class="row g-3">
+        {% for item in recommended_items %}
+            {% include "items/_item_card.html" %}
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

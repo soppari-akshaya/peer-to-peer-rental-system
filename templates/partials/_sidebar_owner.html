@@ -1,0 +1,51 @@
+<div class="sidebar-section-label">Owner Menu</div>
+<a href="{{ url_for('users.owner_dashboard') }}" class="sidebar-link {% if request.endpoint == 'users.owner_dashboard' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-speedometer2"></i> Dashboard</span>
+</a>
+<a href="{{ url_for('items.owner_listings') }}" class="sidebar-link {% if request.endpoint in ['items.owner_listings', 'items.edit_item'] %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-box-seam"></i> My Listings</span>
+</a>
+<a href="{{ url_for('items.create_item') }}" class="sidebar-link {% if request.endpoint == 'items.create_item' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-plus-circle"></i> Add New Item</span>
+</a>
+<a href="{{ url_for('bookings.owner_bookings') }}" class="sidebar-link {% if request.endpoint == 'bookings.owner_bookings' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-calendar2-check"></i> Manage Bookings</span>
+</a>
+<a href="{{ url_for('bookings.owner_calendar') }}" class="sidebar-link {% if request.endpoint == 'bookings.owner_calendar' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-calendar3"></i> Rental Calendar</span>
+</a>
+<a href="{{ url_for('payments.owner_earnings') }}" class="sidebar-link {% if request.endpoint == 'payments.owner_earnings' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-graph-up-arrow"></i> Earnings</span>
+</a>
+<a href="{{ url_for('payments.owner_payments') }}" class="sidebar-link {% if request.endpoint == 'payments.owner_payments' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-wallet2"></i> Payments &amp; Deposits</span>
+</a>
+<a href="{{ url_for('chat.inbox') }}" class="sidebar-link {% if request.blueprint == 'chat' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-chat-dots"></i> Messages</span>
+    {% if unread_messages_count > 0 %}
+        <span class="badge bg-primary rounded-pill">{{ unread_messages_count }}</span>
+    {% endif %}
+</a>
+<a href="{{ url_for('reviews.owner_reviews') }}" class="sidebar-link {% if request.blueprint == 'reviews' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-star"></i> Reviews</span>
+</a>
+<a href="{{ url_for('bookings.owner_history') }}" class="sidebar-link {% if request.endpoint == 'bookings.owner_history' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-clock-history"></i> Rental History</span>
+</a>
+<a href="{{ url_for('disputes.owner_disputes') }}" class="sidebar-link {% if request.blueprint == 'disputes' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-shield-exclamation"></i> Disputes</span>
+</a>
+<a href="{{ url_for('notifications.index') }}" class="sidebar-link {% if request.blueprint == 'notifications' %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-bell"></i> Notifications</span>
+    {% if unread_notifications_count > 0 %}
+        <span class="badge bg-danger rounded-pill">{{ unread_notifications_count }}</span>
+    {% endif %}
+</a>
+
+<div class="sidebar-section-label mt-2">Account</div>
+<a href="{{ url_for('users.profile') }}" class="sidebar-link {% if request.endpoint in ['users.profile', 'users.edit_profile', 'users.change_password'] %}active{% endif %}">
+    <span class="sidebar-link-main"><i class="bi bi-person-circle"></i> My Profile</span>
+</a>
+<a href="{{ url_for('auth.logout') }}" class="sidebar-link">
+    <span class="sidebar-link-main text-warning"><i class="bi bi-box-arrow-right"></i> Logout</span>
+</a>

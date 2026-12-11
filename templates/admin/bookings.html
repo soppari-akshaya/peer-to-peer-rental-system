@@ -1,0 +1,32 @@
+{% extends "dashboard_base.html" %}
+{% block title %}All Bookings | RentEase Admin{% endblock %}
+{% block page_title %}Platform Bookings{% endblock %}
+
+{% block content %}
+<h4 class="fw-bold mb-4">All Bookings ({{ bookings|length }})</h4>
+<div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr><th class="ps-4">ID</th><th>Item</th><th>Renter</th><th>Owner</th><th>Dates</th><th>Total</th><th>Status</th><th class="text-end pe-4">View</th></tr>
+            </thead>
+            <tbody>
+                {% for b in bookings %}
+                    <tr>
+                        <td class="ps-4 fw-bold">#BK-{{ b.id }}</td>
+                        <td>{{ b.item.title }}</td>
+                        <td>{{ b.renter.username }}</td>
+                        <td>{{ b.owner.username }}</td>
+                        <td>{{ b.start_date|date_in }} – {{ b.end_date|date_in }}</td>
+                        <td class="fw-bold">{{ b.total_amount|inr }}</td>
+                        <td><span class="badge border {{ b.status_badge_class }}">{{ b.status }}</span></td>
+                        <td class="text-end pe-4"><a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Details</a></td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="8" class="text-center py-4 text-muted">No bookings recorded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

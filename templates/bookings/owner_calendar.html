@@ -1,0 +1,106 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Rental Calendar | RentEase Owner{% endblock %}
+{% block page_title %}Rental Calendar &amp; Availability{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Block Dates Form -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <h5 class="fw-bold text-dark mb-1"><i class="bi bi-calendar-minus text-danger me-2"></i>Block Dates Manually</h5>
+            <p class="text-muted small mb-3">Mark specific dates unavailable for maintenance or personal use.</p>
+
+            {% if items %}
+                <form method="POST" action="{{ url_for('bookings.add_block') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Select Listing</label>
+                        <select name="item_id" class="form-select form-select-sm" required>
+                            {% for item in items %}
+                                <option value="{{ item.id }}">{{ item.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Start Date</label>
+                        <input type="date" name="start_date" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">End Date</label>
+                        <input type="date" name="end_date" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Reason</label>
+                        <input type="text" name="reason" class="form-control form-control-sm" placeholder="e.g. Personal trip, Servicing">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold" style="background-color: #2563EB; border: none;">
+                        <i class="bi bi-lock me-1"></i> Block Selected Dates
+                    </button>
+                </form>
+            {% else %}
+                <p class="text-muted small">Add a listing first before blocking dates.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Booked & Blocked Schedule -->
+    <div class="col-lg-8 d-flex flex-column gap-4">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <h5 class="fw-bold text-dark mb-3"><i class="bi bi-calendar-check text-primary me-2"></i>Upcoming &amp; Active Bookings</h5>
+            {% if active_bookings %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle small mb-0">
+                        <thead class="table-light">
+                            <tr><th>Listing</th><th>Renter</th><th>Period</th><th>Status</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            {% for b in active_bookings %}
+                                <tr>
+                                    <td class="fw-semibold">{{ b.item.title }}</td>
+                                    <td>{{ b.renter.username }}</td>
+                                    <td>{{ b.start_date|date_in }} to {{ b.end_date|date_in }}</td>
+                                    <td><span class="badge border {{ b.status_badge_class }}">{{ b.status }}</span></td>
+                                    <td class="text-end"><a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted small mb-0">No upcoming or pending bookings on your calendar.</p>
+            {% endif %}
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <h5 class="fw-bold text-dark mb-3"><i class="bi bi-slash-circle text-danger me-2"></i>Owner-Blocked Periods</h5>
+            {% if blocks %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle small mb-0">
+                        <thead class="table-light">
+                            <tr><th>Listing</th><th>Dates</th><th>Reason</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            {% for blk in blocks %}
+                                <tr>
+                                    <td class="fw-semibold">{{ blk.item_ref.title }}</td>
+                                    <td>{{ blk.start_date|date_in }} to {{ blk.end_date|date_in }}</td>
+                                    <td>{{ blk.reason }}</td>
+                                    <td class="text-end">
+                                        <form method="POST" action="{{ url_for('bookings.remove_block', block_id=blk.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Unblock</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted small mb-0">No manual date blocks set.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,442 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}{{ item.title }} | RentEase{% endblock %}
+{% block page_title %}Item Details{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="{{ url_for(current_user.get_dashboard_url()) }}" class="text-decoration-none">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('items.index') }}" class="text-decoration-none">Marketplace</a></li>
+            {% if item.category_ref %}
+                <li class="breadcrumb-item"><a href="{{ url_for('items.index', category=item.category_ref.slug) }}" class="text-decoration-none">{{ item.category_ref.name }}</a></li>
+            {% endif %}
+            <li class="breadcrumb-item active text-truncate" style="max-width: 240px;">{{ item.title }}</li>
+        </ol>
+    </nav>
+    <a href="{{ url_for('items.index') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i> Back to Browse
+    </a>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Gallery, Overview, Owner, Availability Calendar, Reviews -->
+    <div class="col-lg-7">
+        <!-- Main Image -->
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-3 bg-white">
+            <div class="position-relative">
+                <img id="main-item-image"
+                     src="{{ item.get_image() }}"
+                     alt="{{ item.title }}"
+                     class="w-100"
+                     style="height: 390px; object-fit: cover;"
+                     onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?auto=format&fit=crop&w=800&q=80';">
+
+                <div class="position-absolute top-0 start-0 m-3">
+                    {% if item.is_available %}
+                        <span class="badge bg-success shadow-sm px-3 py-2"><i class="bi bi-check-circle me-1"></i> Available</span>
+                    {% else %}
+                        <span class="badge bg-secondary shadow-sm px-3 py-2"><i class="bi bi-dash-circle me-1"></i> Unavailable</span>
+                    {% endif %}
+                </div>
+
+                {% if item.condition %}
+                    <div class="position-absolute top-0 end-0 m-3">
+                        <span class="badge bg-dark bg-opacity-75 text-white shadow-sm px-3 py-2">Condition: {{ item.condition }}</span>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Thumbnail Strip -->
+        {% set all_imgs = item.get_all_images() %}
+        {% if all_imgs|length > 1 %}
+            <div class="d-flex gap-2 mb-4 overflow-auto pb-1">
+                {% for img_url in all_imgs %}
+                    <img src="{{ img_url }}"
+                         alt="Thumbnail"
+                         class="rounded-3 border border-2 shadow-sm gallery-thumb {% if loop.first %}border-primary{% endif %}"
+                         style="width: 76px; height: 76px; object-fit: cover; cursor: pointer;"
+                         onclick="changeMainImage('{{ img_url }}', this)">
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <!-- Item Overview -->
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+            <h5 class="fw-bold text-dark mb-3">Item Overview</h5>
+            <p class="text-secondary mb-4">{{ item.description }}</p>
+
+            {% if item.specifications %}
+                <h6 class="fw-bold text-dark mb-2">Specifications &amp; Inclusions</h6>
+                <div class="p-3 bg-light rounded-3 border">
+                    <ul class="mb-0 text-secondary small" style="line-height: 1.8;">
+                        {% for spec in item.specifications.split('\n') %}
+                            {% if spec.strip() %}
+                                <li>{{ spec.strip() }}</li>
+                            {% endif %}
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Availability Calendar Card -->
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <h5 class="fw-bold text-dark mb-0"><i class="bi bi-calendar3 text-primary me-2"></i>Availability Calendar</h5>
+                <div class="d-flex gap-2 small">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">Available</span>
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Booked / Blocked</span>
+                </div>
+            </div>
+
+            <div id="availability-calendar-grid" class="mb-3"></div>
+
+            {% if unavailable_ranges %}
+                <div class="small text-muted border-top pt-2">
+                    <strong class="text-dark">Upcoming Reserved / Blocked Periods:</strong>
+                    <div class="d-flex flex-wrap gap-2 mt-1">
+                        {% for r in unavailable_ranges %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                {{ r.start[8:10] }}/{{ r.start[5:7] }}/{{ r.start[0:4] }} to {{ r.end[8:10] }}/{{ r.end[5:7] }}/{{ r.end[0:4] }} ({{ r.label }})
+                            </span>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% else %}
+                <div class="small text-success"><i class="bi bi-check2-circle me-1"></i> All upcoming dates are currently open for booking!</div>
+            {% endif %}
+        </div>
+
+        <!-- Owner Profile Card -->
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 56px; height: 56px; font-size: 1.35rem;">
+                        {{ item.owner.username[0]|upper if item.owner else 'O' }}
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <h6 class="fw-bold mb-0 text-dark">{{ item.owner.username if item.owner else 'Community Owner' }}</h6>
+                            {% if item.owner and item.owner.is_verified %}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle small"><i class="bi bi-patch-check-fill"></i> Verified</span>
+                            {% endif %}
+                        </div>
+                        <div class="text-muted small"><i class="bi bi-geo-alt text-danger me-1"></i> {{ item.location }}</div>
+                        {% if item.owner and item.owner.bio %}
+                            <div class="text-muted small mt-1">{{ item.owner.bio }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if current_user.id != item.owner_id %}
+                    <a href="{{ url_for('chat.start_conversation', item_id=item.id) }}" class="btn btn-outline-primary btn-sm px-3 fw-semibold">
+                        <i class="bi bi-chat-dots me-1"></i> Message Owner
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Customer Reviews -->
+        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-dark mb-0">Ratings &amp; Reviews</h5>
+                <div class="d-flex align-items-center gap-1">
+                    <span class="fs-5 fw-bold text-dark">{{ "%.1f"|format(item.rating or 5.0) }}</span>
+                    <i class="bi bi-star-fill text-warning"></i>
+                    <span class="text-muted small">({{ item.review_count or 0 }} reviews)</span>
+                </div>
+            </div>
+
+            {% for review in reviews %}
+                <div class="border-bottom pb-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <div>
+                            <span class="fw-bold small text-dark">{{ review.reviewer.username if review.reviewer else 'Guest User' }}</span>
+                            {% if review.reviewer_location %}
+                                <span class="text-muted small">&bull; {{ review.reviewer_location }}</span>
+                            {% endif %}
+                            {% if review.is_demo %}
+                                <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.65rem;">Demo Review</span>
+                            {% endif %}
+                        </div>
+                        <span class="text-muted small">{{ review.created_at|date_in if review.created_at else 'Recent' }}</span>
+                    </div>
+                    <div class="text-warning small mb-1">
+                        {% for i in range(review.rating) %}<i class="bi bi-star-fill"></i>{% endfor %}
+                    </div>
+                    <p class="text-muted small mb-0">{{ review.comment }}</p>
+                </div>
+            {% else %}
+                <p class="text-muted small mb-0">No reviews yet for this listing.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Right Column: Pricing & Booking Card -->
+    <div class="col-lg-5" id="booking-box">
+        <div class="card border-0 shadow-sm rounded-4 p-4 sticky-top bg-white" style="top: 80px; z-index: 10;">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 small">
+                        {{ item.category_ref.name if item.category_ref else 'Rental Gear' }}
+                    </span>
+                    {% if item.brand %}
+                        <span class="badge bg-light text-secondary border rounded-pill px-2 py-1 small ms-1">{{ item.brand }}</span>
+                    {% endif %}
+                </div>
+
+                {% if current_user.is_renter %}
+                    <form method="POST" action="{{ url_for('users.toggle_wishlist', item_id=item.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-light btn-sm border rounded-pill px-3" title="Save to Wishlist">
+                            <i class="bi {% if is_wishlisted %}bi-heart-fill text-danger{% else %}bi-heart text-muted{% endif %} me-1"></i>
+                            <span class="small">{% if is_wishlisted %}Saved{% else %}Save{% endif %}</span>
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+
+            <h3 class="fw-bold text-dark mb-3">{{ item.title }}</h3>
+
+            <!-- Pricing Table -->
+            <div class="p-3 bg-light rounded-3 mb-4 border">
+                <div class="d-flex justify-content-between align-items-baseline mb-2">
+                    <span class="text-muted small">Daily Rate</span>
+                    <div>
+                        <span class="fs-3 fw-bold text-primary">{{ item.formatted_daily_price }}</span>
+                        <span class="text-muted small">/ day</span>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between text-secondary small mb-1">
+                    <span>Weekly Rate (7+ days)</span>
+                    <span class="fw-semibold">{{ item.formatted_weekly_price }} / wk</span>
+                </div>
+                <div class="d-flex justify-content-between text-secondary small mb-1">
+                    <span>Monthly Rate (30+ days)</span>
+                    <span class="fw-semibold">{{ item.formatted_monthly_price }} / mo</span>
+                </div>
+                <div class="d-flex justify-content-between text-success small pt-2 border-top mt-2">
+                    <span>Refundable Security Deposit</span>
+                    <span class="fw-bold">{{ item.security_deposit|inr }}</span>
+                </div>
+            </div>
+
+            {% if current_user.is_renter %}
+                <form action="{{ url_for('items.book_item', item_id=item.id) }}" method="POST" id="bookingForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <h6 class="fw-bold text-dark mb-2">Select Rental Dates</h6>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small text-muted mb-1">Start Date</label>
+                            <input type="date" id="start-date" name="start_date" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small text-muted mb-1">End Date</label>
+                            <input type="date" id="end-date" name="end_date" class="form-control form-control-sm" required>
+                        </div>
+                    </div>
+
+                    <div id="conflict-warning" class="alert alert-danger py-2 px-3 small mb-3" style="display: none;">
+                        <i class="bi bi-exclamation-triangle me-1"></i> <span id="conflict-text">Selected dates overlap with an unavailable period.</span>
+                    </div>
+
+                    <!-- Automatic Pricing Breakdown -->
+                    <div id="pricing-breakdown" class="p-3 rounded-3 bg-light border mb-4" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-dark mb-0 small">Price Breakdown</h6>
+                            <span id="tier-badge" class="badge bg-primary-subtle text-primary small">Daily Rate</span>
+                        </div>
+                        <div class="d-flex justify-content-between text-muted small mb-1">
+                            <span>Rental Duration</span>
+                            <span id="duration-days" class="fw-semibold text-dark">0 days</span>
+                        </div>
+                        <div class="d-flex justify-content-between text-muted small mb-1">
+                            <span>Rental Subtotal</span>
+                            <span id="rental-subtotal" class="fw-semibold text-dark">₹0</span>
+                        </div>
+                        <div class="d-flex justify-content-between text-muted small mb-2">
+                            <span>Refundable Deposit</span>
+                            <span class="fw-semibold text-success">{{ item.security_deposit|inr }}</span>
+                        </div>
+                        <hr class="my-2">
+                        <div class="d-flex justify-content-between fw-bold text-dark fs-5">
+                            <span>Total Payable</span>
+                            <span id="total-amount" class="text-primary">₹0</span>
+                        </div>
+                    </div>
+
+                    {% if item.is_available %}
+                        <button type="submit" id="book-submit-btn" class="btn btn-primary w-100 py-3 fw-bold fs-6 shadow-sm mb-2" style="background-color: #2563EB; border: none;">
+                            <i class="bi bi-calendar-check me-2"></i> Book Now
+                        </button>
+                    {% else %}
+                        <button type="button" class="btn btn-secondary w-100 py-3 fw-bold disabled" disabled>
+                            Currently Unavailable
+                        </button>
+                    {% endif %}
+                </form>
+            {% elif current_user.id == item.owner_id %}
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('items.edit_item', item_id=item.id) }}" class="btn btn-primary fw-semibold" style="background-color: #2563EB; border: none;">
+                        <i class="bi bi-pencil-square me-1"></i> Edit This Listing
+                    </a>
+                    <a href="{{ url_for('bookings.owner_calendar') }}" class="btn btn-outline-secondary fw-semibold">
+                        <i class="bi bi-calendar3 me-1"></i> Manage Availability Calendar
+                    </a>
+                </div>
+            {% else %}
+                <div class="alert alert-info small mb-0">
+                    <i class="bi bi-info-circle me-1"></i> Log in with a Renter account to book items on RentEase.
+                </div>
+            {% endif %}
+
+            <hr class="my-4">
+            <div class="small text-muted">
+                <div class="mb-2">
+                    <strong class="text-dark"><i class="bi bi-geo-alt text-danger me-1"></i> Public Pickup Location:</strong><br>
+                    {{ item.location }}{% if item.city %} ({{ item.city }}){% endif %}
+                </div>
+                <div>
+                    <strong class="text-dark"><i class="bi bi-shield-check text-success me-1"></i> Protected Deposit:</strong><br>
+                    Security deposit is refundable upon safe item return confirmation.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if similar_items %}
+    <div class="mt-5 pt-4 border-top">
+        <h5 class="fw-bold text-dark mb-3">Similar Items You Might Like</h5>
+        <div class="row g-3">
+            {% for item in similar_items %}
+                {% include "items/_item_card.html" %}
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function changeMainImage(url, thumb) {
+    document.getElementById('main-item-image').src = url;
+    document.querySelectorAll('.gallery-thumb').forEach(t => t.classList.remove('border-primary'));
+    thumb.classList.add('border-primary');
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const dailyPrice = {{ item.daily_price }};
+    const weeklyPrice = {{ item.weekly_price or 0 }};
+    const monthlyPrice = {{ item.monthly_price or 0 }};
+    const deposit = {{ item.security_deposit or 0 }};
+    const unavailableRanges = {{ unavailable_ranges|tojson }};
+
+    // Render 30-day visual availability mini-calendar
+    const calContainer = document.getElementById("availability-calendar-grid");
+    if (calContainer) {
+        const grid = document.createElement("div");
+        grid.className = "d-flex flex-wrap gap-1";
+        const now = new Date();
+        for (let i = 0; i < 28; i++) {
+            const d = new Date(now);
+            d.setDate(now.getDate() + i);
+            const iso = d.toISOString().split("T")[0];
+            const isBlocked = unavailableRanges.some(r => iso >= r.start && iso <= r.end);
+            const pill = document.createElement("div");
+            pill.className = `rounded-2 text-center p-1 border small ${isBlocked ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-success-subtle text-success border-success-subtle'}`;
+            pill.style.width = "46px";
+            pill.title = `${window.formatDateIN(iso)}: ${isBlocked ? 'Booked / Unavailable' : 'Available'}`;
+            pill.innerHTML = `<div style="font-size:0.65rem;opacity:0.8;">${d.toLocaleString('en-IN',{month:'short'})}</div><div class="fw-bold">${d.getDate()}</div>`;
+            grid.appendChild(pill);
+        }
+        calContainer.appendChild(grid);
+    }
+
+    const startDateInput = document.getElementById("start-date");
+    const endDateInput = document.getElementById("end-date");
+    if (!startDateInput || !endDateInput) return;
+
+    const breakdownBox = document.getElementById("pricing-breakdown");
+    const daysLabel = document.getElementById("duration-days");
+    const subtotalLabel = document.getElementById("rental-subtotal");
+    const totalLabel = document.getElementById("total-amount");
+    const tierBadge = document.getElementById("tier-badge");
+    const conflictBox = document.getElementById("conflict-warning");
+    const submitBtn = document.getElementById("book-submit-btn");
+
+    const today = new Date().toISOString().split("T")[0];
+    startDateInput.min = today;
+    endDateInput.min = today;
+
+    function calculatePrice() {
+        const sVal = startDateInput.value;
+        const eVal = endDateInput.value;
+        if (!sVal || !eVal) {
+            breakdownBox.style.display = "none";
+            conflictBox.style.display = "none";
+            return;
+        }
+
+        const start = new Date(sVal);
+        const end = new Date(eVal);
+        if (end < start) {
+            breakdownBox.style.display = "none";
+            return;
+        }
+
+        // Check date conflict
+        const hasConflict = unavailableRanges.some(r => sVal <= r.end && eVal >= r.start);
+        if (hasConflict) {
+            conflictBox.style.display = "block";
+            if (submitBtn) submitBtn.disabled = true;
+        } else {
+            conflictBox.style.display = "none";
+            if (submitBtn) submitBtn.disabled = false;
+        }
+
+        const diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
+        const stdTotal = diffDays * dailyPrice;
+        let subtotal = stdTotal;
+        let tier = "Daily Rate";
+
+        if (diffDays >= 30 && monthlyPrice > 0) {
+            const months = Math.floor(diffDays / 30);
+            const rem = diffDays % 30;
+            const weeks = weeklyPrice > 0 ? Math.floor(rem / 7) : 0;
+            const days = weeks > 0 ? (rem % 7) : rem;
+            subtotal = Math.min(stdTotal, (months * monthlyPrice) + (weeks * weeklyPrice) + (days * dailyPrice));
+            tier = "Monthly Rate Applied";
+        } else if (diffDays >= 7 && weeklyPrice > 0) {
+            const weeks = Math.floor(diffDays / 7);
+            const days = diffDays % 7;
+            subtotal = Math.min(stdTotal, (weeks * weeklyPrice) + (days * dailyPrice));
+            tier = "Weekly Rate Applied";
+        }
+
+        const total = subtotal + deposit;
+        daysLabel.textContent = `${diffDays} day${diffDays > 1 ? 's' : ''}`;
+        subtotalLabel.textContent = window.formatINR(subtotal);
+        totalLabel.textContent = window.formatINR(total);
+        tierBadge.textContent = tier;
+        breakdownBox.style.display = "block";
+    }
+
+    startDateInput.addEventListener("change", () => {
+        if (startDateInput.value) {
+            endDateInput.min = startDateInput.value;
+            if (endDateInput.value && endDateInput.value < startDateInput.value) {
+                endDateInput.value = startDateInput.value;
+            }
+        }
+        calculatePrice();
+    });
+
+    endDateInput.addEventListener("change", calculatePrice);
+});
+</script>
+{% endblock %}

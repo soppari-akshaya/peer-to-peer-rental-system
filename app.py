@@ -2,7 +2,7 @@ import os
 import click
 from flask import Flask, redirect, url_for
 from flask_login import current_user
-from sqlalchemy import text, or_
+from sqlalchemy import text, or_, inspect
 
 from config import Config
 from extensions import db, login_manager, socketio, csrf
@@ -30,9 +30,47 @@ from utils.helpers import format_inr, format_date_in, format_datetime_ist
 
 
 def run_safe_migrations():
-    """Safely add any missing columns to existing SQLite tables without dropping data."""
+    """Safely add any missing columns to existing SQLite or PostgreSQL tables without dropping data."""
+    dialect = db.engine.dialect.name
     conn = db.engine.connect()
     try:
+        if dialect == "postgresql":
+            insp = inspect(db.engine)
+            tables = set(insp.get_table_names())
+            if "users" in tables:
+                ucols = {c["name"]: c for c in insp.get_columns("users")}
+                if "firebase_uid" not in ucols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid VARCHAR(128)"))
+                if "auth_provider" not in ucols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(30) NOT NULL DEFAULT 'local'"))
+                if ucols.get("password_hash") and not ucols["password_hash"].get("nullable", True):
+                    conn.execute(text("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL"))
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_firebase_uid ON users (firebase_uid)"))
+            if "reviews" in tables:
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN IF NOT EXISTS booking_id INTEGER"))
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN IF NOT EXISTS reviewee_id INTEGER"))
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN IF NOT EXISTS review_type VARCHAR(20) DEFAULT 'item'"))
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN IF NOT EXISTS is_demo BOOLEAN DEFAULT FALSE"))
+                conn.execute(text("ALTER TABLE reviews ADD COLUMN IF NOT EXISTS reviewer_location VARCHAR(100)"))
+            if "payments" in tables:
+                conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS platform_fee DOUBLE PRECISION DEFAULT 0.0"))
+                conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS currency VARCHAR(10) DEFAULT 'INR'"))
+                conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_signature VARCHAR(255)"))
+                conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS failure_reason TEXT"))
+                conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_id VARCHAR(100)"))
+                conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_status VARCHAR(30) DEFAULT 'None'"))
+                conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP"))
+            if "bookings" in tables:
+                conn.execute(text(
+                    "UPDATE bookings SET status = 'Payment Pending' "
+                    "WHERE status IN ('Pending', 'Pending Approval', 'Approved', 'Approved – Payment Pending')"
+                ))
+            conn.commit()
+            return
+
+        if dialect != "sqlite":
+            return
+
         uinfo = conn.execute(text("PRAGMA table_info(users)")).fetchall()
         if uinfo:
             ucols = {row[1]: row for row in uinfo}
@@ -233,6 +271,23 @@ def create_app(config_class=Config):
     with app.app_context():
         db.create_all()
         run_safe_migrations()
+
+        if not app.config.get("TESTING"):
+            from items.models import Category, Item
+            if Category.query.count() == 0 or Item.query.count() == 0:
+                try:
+                    from seed import seed_database_in_context
+                    seed_database_in_context()
+                except Exception as exc:
+                    db.session.rollback()
+                    app.logger.error(f"Startup demo seeding failed: {exc}")
+
+    @app.cli.command("seed")
+    def seed_command():
+        """Idempotently populate demo categories and Indian rental items without deleting existing data."""
+        from seed import seed_database_in_context
+        seed_database_in_context()
+        click.echo("Database seeding completed.")
 
     return app
 

@@ -187,3 +187,78 @@ def test_renter_can_access_booking_preview_inr(client, app):
     assert "₹1,500" in body  # 3 days * ₹500
     assert "₹5,000" in body  # deposit
     assert "₹6,500" in body  # total payable
+
+
+def test_database_url_normalization_and_sqlite_fallback():
+    """Verify DATABASE_URL supports Render postgres:// normalization and local SQLite fallback."""
+    from config import resolve_database_uri
+
+    assert resolve_database_uri("postgres://user:pw@host:5432/mydb") == "postgresql://user:pw@host:5432/mydb"
+    assert resolve_database_uri("postgresql://user:pw@host:5432/mydb") == "postgresql://user:pw@host:5432/mydb"
+    assert resolve_database_uri("").startswith("sqlite:///")
+
+
+def test_auto_seed_on_empty_non_test_db_preserves_existing_users(tmp_path):
+    """Verify empty deployed DB auto-seeds 28 items without overwriting existing users or duplicating."""
+    import sqlite3
+    from config import Config
+
+    db_path = tmp_path / "deployed_empty.db"
+
+    class TempProdConfig(Config):
+        TESTING = False
+        WTF_CSRF_ENABLED = False
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{db_path}"
+
+    # Pre-create schema with an existing real registered user and 0 items
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("""
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY,
+            username VARCHAR(100) NOT NULL,
+            email VARCHAR(150) NOT NULL UNIQUE,
+            phone_number VARCHAR(30),
+            password_hash VARCHAR(255),
+            role VARCHAR(20) NOT NULL DEFAULT 'renter',
+            profile_image VARCHAR(255) DEFAULT 'default_avatar.png',
+            bio TEXT,
+            location VARCHAR(150),
+            is_active BOOLEAN NOT NULL DEFAULT 1,
+            is_verified BOOLEAN NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME
+        )
+    """)
+    conn.execute(
+        "INSERT INTO users (username, email, password_hash, role, is_active, is_verified) "
+        "VALUES ('Real Renter', 'real.user@example.com', 'scrypt:dummy', 'renter', 1, 1)"
+    )
+    conn.commit()
+    conn.close()
+
+    deployed_app = create_app(TempProdConfig)
+    with deployed_app.app_context():
+        assert Category.query.count() == 11
+        assert Item.query.count() == 28
+        real_u = User.query.filter_by(email="real.user@example.com").first()
+        assert real_u is not None
+        assert real_u.username == "Real Renter"
+
+    # Re-running create_app must be idempotent (zero duplicates)
+    deployed_app_2 = create_app(TempProdConfig)
+    with deployed_app_2.app_context():
+        assert Category.query.count() == 11
+        assert Item.query.count() == 28
+
+        c = deployed_app_2.test_client()
+        with c.session_transaction() as sess:
+            sess["_user_id"] = str(User.query.filter_by(email="real.user@example.com").first().id)
+            sess["_fresh"] = True
+        browse_res = c.get("/items/")
+        assert browse_res.status_code == 200
+        assert "28".encode("utf-8") in browse_res.data
+        assert "Hyderabad".encode("utf-8") in browse_res.data
+        search_res = c.get("/items/?q=HP+Pavilion")
+        assert search_res.status_code == 200
+        assert "HP Pavilion 15 Laptop".encode("utf-8") in search_res.data
+

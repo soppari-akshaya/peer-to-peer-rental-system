@@ -1,12 +1,12 @@
-from app import create_app
+from flask import has_app_context, current_app
 from extensions import db
 from users.models import User
 from items.models import Category, Item, ItemImage, Review
 
 
-def seed_database():
-    app = create_app()
-    with app.app_context():
+def seed_database_in_context():
+    """Idempotently seed categories, demo Indian users, 28 Hyderabad/INR items, and demo reviews inside an active app context."""
+    with current_app.app_context():
         print("Ensuring database tables exist...")
         db.create_all()
 
@@ -948,6 +948,16 @@ def seed_database():
 
         db.session.commit()
         print(f"Seeding complete! Categories: {Category.query.count()}, Items: {Item.query.count()}, Users: {User.query.count()}")
+
+
+def seed_database():
+    if has_app_context():
+        seed_database_in_context()
+        return
+    from app import create_app
+    app = create_app()
+    with app.app_context():
+        seed_database_in_context()
 
 
 if __name__ == "__main__":

@@ -7,15 +7,27 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 
+def resolve_database_uri(raw_url=None):
+    """Return PostgreSQL URI from DATABASE_URL when configured, else local SQLite."""
+    db_url = (raw_url if raw_url is not None else os.getenv("DATABASE_URL", "")).strip()
+    if db_url:
+        if db_url.startswith("postgres://"):
+            return db_url.replace("postgres://", "postgresql://", 1)
+        return db_url
+    return f"sqlite:///{BASE_DIR / 'instance' / 'rental_system.db'}"
+
+
 class Config:
     SECRET_KEY = os.getenv(
         "SECRET_KEY",
         "dev-secret-key-change-later"
     )
 
-    SQLALCHEMY_DATABASE_URI = (
-        f"sqlite:///{BASE_DIR / 'instance' / 'rental_system.db'}"
-    )
+    SQLALCHEMY_DATABASE_URI = resolve_database_uri()
+
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_pre_ping": True,
+    }
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 

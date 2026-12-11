@@ -323,81 +323,84 @@ def test_logout_post_remember_me_and_all_roles_with_csrf():
 
         https_url = "https://rentease.onrender.com"
         https_headers = {"X-Forwarded-Proto": "https", "Referer": "https://rentease.onrender.com/"}
-        c = prod_app.test_client()
 
-        for email, dash_path in [
-            ("r_out@test.com", "/users/renter/dashboard"),
-            ("o_out@test.com", "/users/owner/dashboard"),
-            ("a_out@test.com", "/admin/dashboard"),
-        ]:
-            login_page = c.get("/auth/login", base_url=https_url, headers=https_headers)
-            csrf_match = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', login_page.data.decode("utf-8"))
-            assert csrf_match
-            login_csrf = csrf_match.group(1)
+    # Execute requests outside outer app_context so flask.g resets per request as in production
+    c = prod_app.test_client()
 
-            # Login with remember_me=y over simulated Render HTTPS proxy
-            login_res = c.post(
-                "/auth/login",
-                base_url=https_url,
-                data={"email": email, "password": "StrongPass123!", "remember_me": "y", "csrf_token": login_csrf},
-                headers=https_headers,
-                follow_redirects=False,
-            )
-            assert login_res.status_code == 302
-            assert dash_path in login_res.location
+    for email, dash_path in [
+        ("r_out@test.com", "/users/renter/dashboard"),
+        ("o_out@test.com", "/users/owner/dashboard"),
+        ("a_out@test.com", "/admin/dashboard"),
+    ]:
+        login_page = c.get("/auth/login", base_url=https_url, headers=https_headers)
+        csrf_match = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', login_page.data.decode("utf-8"))
+        assert csrf_match
+        login_csrf = csrf_match.group(1)
 
-            # Protected dashboard renders CSRF-protected POST logout form & no-cache headers
-            dash_res = c.get(dash_path, base_url=https_url, headers=https_headers)
-            assert dash_res.status_code == 200
-            assert "no-store" in dash_res.headers.get("Cache-Control", "")
-            dash_html = dash_res.data.decode("utf-8")
-            assert 'method="POST" action="/auth/logout"' in dash_html
-            dash_csrf = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', dash_html).group(1)
+        # Login with remember_me=y over simulated Render HTTPS proxy
+        login_res = c.post(
+            "/auth/login",
+            base_url=https_url,
+            data={"email": email, "password": "StrongPass123!", "remember_me": "y", "csrf_token": login_csrf},
+            headers=https_headers,
+            follow_redirects=False,
+        )
+        assert login_res.status_code == 302
+        assert dash_path in login_res.location
 
-            # POST logout without CSRF must be rejected (400)
-            assert c.post("/auth/logout", base_url=https_url, headers=https_headers).status_code == 400
+        # Protected dashboard renders CSRF-protected POST logout form & no-cache headers
+        dash_res = c.get(dash_path, base_url=https_url, headers=https_headers)
+        assert dash_res.status_code == 200
+        assert "no-store" in dash_res.headers.get("Cache-Control", "")
+        dash_html = dash_res.data.decode("utf-8")
+        assert 'method="POST" action="/auth/logout"' in dash_html
+        dash_csrf = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', dash_html).group(1)
 
-            # POST logout WITH CSRF succeeds, deletes remember_token, redirects to login
-            out_res = c.post(
-                "/auth/logout",
-                base_url=https_url,
-                data={"csrf_token": dash_csrf},
-                headers=https_headers,
-                follow_redirects=False,
-            )
-            assert out_res.status_code == 302
-            assert "/auth/login" in out_res.location
+        # POST logout without CSRF must be rejected (400)
+        assert c.post("/auth/logout", base_url=https_url, headers=https_headers).status_code == 400
 
-            # Visiting /auth/login after logout MUST NOT auto-relogin via stale remember_token
-            after_login_res = c.get("/auth/login", base_url=https_url, headers=https_headers, follow_redirects=False)
-            assert after_login_res.status_code == 200
-            assert b"Welcome Back" in after_login_res.data
+        # POST logout WITH CSRF succeeds, deletes remember_token, redirects to login
+        out_res = c.post(
+            "/auth/logout",
+            base_url=https_url,
+            data={"csrf_token": dash_csrf},
+            headers=https_headers,
+            follow_redirects=False,
+        )
+        assert out_res.status_code == 302
+        assert "/auth/login" in out_res.location
 
-            # Accessing protected dashboard after logout MUST redirect to login
-            blocked_res = c.get(dash_path, base_url=https_url, headers=https_headers, follow_redirects=False)
-            assert blocked_res.status_code == 302
-            assert "/auth/login" in blocked_res.location
+        # Visiting /auth/login after logout MUST NOT auto-relogin via stale remember_token
+        after_login_res = c.get("/auth/login", base_url=https_url, headers=https_headers, follow_redirects=False)
+        assert after_login_res.status_code == 200
+        assert b"Welcome Back" in after_login_res.data
 
-            # User can log back in cleanly after logout
-            relogin_csrf = re.search(
-                r'name="csrf_token"[^>]*value="([^"]+)"',
-                c.get("/auth/login", base_url=https_url, headers=https_headers).data.decode("utf-8"),
-            ).group(1)
-            relogin_res = c.post(
-                "/auth/login",
-                base_url=https_url,
-                data={"email": email, "password": "StrongPass123!", "csrf_token": relogin_csrf},
-                headers=https_headers,
-                follow_redirects=False,
-            )
-            assert relogin_res.status_code == 302
-            assert dash_path in relogin_res.location
+        # Accessing protected dashboard after logout MUST redirect to login
+        blocked_res = c.get(dash_path, base_url=https_url, headers=https_headers, follow_redirects=False)
+        assert blocked_res.status_code == 302
+        assert "/auth/login" in blocked_res.location
 
-            # Clean logout before next role iteration
-            final_csrf = re.search(
-                r'name="csrf_token"[^>]*value="([^"]+)"',
-                c.get(dash_path, base_url=https_url, headers=https_headers).data.decode("utf-8"),
-            ).group(1)
-            c.post("/auth/logout", base_url=https_url, data={"csrf_token": final_csrf}, headers=https_headers)
+        # User can log back in cleanly after logout
+        relogin_csrf = re.search(
+            r'name="csrf_token"[^>]*value="([^"]+)"',
+            c.get("/auth/login", base_url=https_url, headers=https_headers).data.decode("utf-8"),
+        ).group(1)
+        relogin_res = c.post(
+            "/auth/login",
+            base_url=https_url,
+            data={"email": email, "password": "StrongPass123!", "csrf_token": relogin_csrf},
+            headers=https_headers,
+            follow_redirects=False,
+        )
+        assert relogin_res.status_code == 302
+        assert dash_path in relogin_res.location
 
+        # Clean logout before next role iteration
+        final_csrf = re.search(
+            r'name="csrf_token"[^>]*value="([^"]+)"',
+            c.get(dash_path, base_url=https_url, headers=https_headers).data.decode("utf-8"),
+        ).group(1)
+        c.post("/auth/logout", base_url=https_url, data={"csrf_token": final_csrf}, headers=https_headers)
+
+    with prod_app.app_context():
         db.drop_all()

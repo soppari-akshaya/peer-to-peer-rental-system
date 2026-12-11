@@ -274,13 +274,35 @@ def google_complete_role():
     })
 
 
-@auth_bp.route("/logout")
+@auth_bp.route("/logout", methods=["GET", "POST"])
 @login_required
 def logout():
-    logout_user()
+    # Clear custom session keys BEFORE logout_user() so Flask-Login's _remember='clear'
+    # marker survives until after_request deletes the remember_token cookie.
+    remember_cookie = current_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
+    session_cookie = current_app.config.get("SESSION_COOKIE_NAME", "session")
     session.clear()
+    logout_user()
     flash("You have been logged out successfully.", "info")
-    return redirect(url_for("auth.login"))
+
+    response = redirect(url_for("auth.login"))
+    response.delete_cookie(
+        remember_cookie,
+        path=current_app.config.get("REMEMBER_COOKIE_PATH", "/"),
+        domain=current_app.config.get("REMEMBER_COOKIE_DOMAIN"),
+        secure=bool(current_app.config.get("REMEMBER_COOKIE_SECURE", False)),
+        httponly=bool(current_app.config.get("REMEMBER_COOKIE_HTTPONLY", True)),
+        samesite=current_app.config.get("REMEMBER_COOKIE_SAMESITE", "Lax"),
+    )
+    response.delete_cookie(
+        session_cookie,
+        path=current_app.config.get("SESSION_COOKIE_PATH", "/"),
+        domain=current_app.config.get("SESSION_COOKIE_DOMAIN"),
+        secure=bool(current_app.config.get("SESSION_COOKIE_SECURE", False)),
+        httponly=bool(current_app.config.get("SESSION_COOKIE_HTTPONLY", True)),
+        samesite=current_app.config.get("SESSION_COOKIE_SAMESITE", "Lax"),
+    )
+    return response
 
 
 @auth_bp.route("/forgot-password", methods=["GET", "POST"])

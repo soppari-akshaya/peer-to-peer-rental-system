@@ -3,6 +3,7 @@ import click
 from flask import Flask, redirect, url_for
 from flask_login import current_user
 from sqlalchemy import text, or_, inspect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import Config
 from extensions import db, login_manager, socketio, csrf
@@ -166,6 +167,8 @@ def run_safe_migrations():
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
+    # Respect Render reverse-proxy HTTPS headers (X-Forwarded-Proto / Host)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
     for folder in ["instance", "static/uploads/avatars", "static/uploads/items", "static/uploads/chat", "static/uploads/disputes"]:
         os.makedirs(os.path.join(app.root_path, folder), exist_ok=True)

@@ -31,6 +31,15 @@ class Config:
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
+    # Secure session & Remember-Me cookies (automatically Secure=True behind Render HTTPS)
+    IS_PRODUCTION = bool(os.getenv("RENDER") or os.getenv("FLASK_ENV") == "production")
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = IS_PRODUCTION
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_SECURE = IS_PRODUCTION
+
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024
 
     UPLOAD_FOLDER = str(BASE_DIR / "static" / "uploads")

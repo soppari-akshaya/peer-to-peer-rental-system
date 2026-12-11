@@ -31,6 +31,9 @@
 <a href="{{ url_for('users.profile') }}" class="sidebar-link {% if request.endpoint in ['users.profile', 'users.edit_profile', 'users.change_password'] %}active{% endif %}">
     <span class="sidebar-link-main"><i class="bi bi-person-circle"></i> My Profile</span>
 </a>
-<a href="{{ url_for('auth.logout') }}" class="sidebar-link">
-    <span class="sidebar-link-main text-warning"><i class="bi bi-box-arrow-right"></i> Logout</span>
-</a>
+<form method="POST" action="{{ url_for('auth.logout') }}" class="m-0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="sidebar-link w-100 border-0 bg-transparent text-start">
+        <span class="sidebar-link-main text-warning"><i class="bi bi-box-arrow-right"></i> Logout</span>
+    </button>
+</form>

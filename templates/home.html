@@ -68,9 +68,10 @@
                         <a href="{{ url_for(current_user.get_dashboard_url()) }}" class="btn btn-primary btn-sm px-3" style="background-color: #2563EB; border: none;">
                             <i class="bi bi-speedometer2 me-1"></i> Dashboard
                         </a>
-                        <a href="{{ url_for('auth.logout') }}" class="btn btn-light btn-sm">
-                            Logout
-                        </a>
+                        <form method="POST" action="{{ url_for('auth.logout') }}" class="d-inline m-0">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-light btn-sm">Logout</button>
+                        </form>
                     {% else %}
                         <a href="{{ url_for('auth.login') }}" class="btn btn-outline-light btn-sm px-3">
                             Log In

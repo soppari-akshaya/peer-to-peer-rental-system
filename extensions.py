@@ -5,5 +5,5 @@ from flask_wtf.csrf import CSRFProtect
 
 db = SQLAlchemy()
 login_manager = LoginManager()
-socketio = SocketIO()
+socketio = SocketIO(async_mode="threading")
 csrf = CSRFProtect()

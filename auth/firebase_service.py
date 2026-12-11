@@ -1,9 +1,16 @@
 import base64
 import json
 import os
+import threading
 import firebase_admin
 from firebase_admin import auth as firebase_auth, credentials
 from flask import current_app
+
+
+RENDER_DEFAULT_SECRET_PATH = "/etc/secrets/firebase-service-account.json"
+LOCAL_DEFAULT_SECRET_PATH = os.path.join("instance", "firebase-service-account.json")
+_FIREBASE_APP_NAME = "rentease_firebase"
+_firebase_init_lock = threading.Lock()
 
 
 REQUIRED_SERVICE_ACCOUNT_ENV_FIELDS = (
@@ -44,7 +51,7 @@ def is_firebase_client_configured():
 
 
 def _parse_service_account_json(raw_value):
-    """Parse raw JSON or base64-encoded service account JSON and normalize private_key newlines."""
+    """Parse raw JSON or base64 service account JSON, validate required fields, and normalize key newlines."""
     text = raw_value.strip()
     if not text:
         raise ValueError("Service account JSON content is empty.")
@@ -52,11 +59,30 @@ def _parse_service_account_json(raw_value):
         decoded_bytes = base64.b64decode(text)
         text = decoded_bytes.decode("utf-8")
     data = json.loads(text)
-    if not isinstance(data, dict) or not data.get("client_email") or not data.get("private_key"):
-        raise ValueError("Service account JSON is missing required fields (client_email / private_key).")
+    if not isinstance(data, dict):
+        raise ValueError("Service account JSON must be a JSON object.")
+    if data.get("type") and data.get("type") != "service_account":
+        raise ValueError("Service account JSON 'type' must be 'service_account'.")
+    for field in ("project_id", "private_key", "client_email"):
+        if not (data.get(field) or "").strip():
+            raise ValueError(f"Service account JSON is missing required field '{field}'.")
     if "\\n" in data["private_key"]:
         data["private_key"] = data["private_key"].replace("\\n", "\n")
     return data
+
+
+def _validate_project_id_match(data):
+    """Ensure the Admin service account project_id matches FIREBASE_PROJECT_ID when configured."""
+    admin_project_id = (data.get("project_id") or "").strip()
+    web_project_id = (current_app.config.get("FIREBASE_PROJECT_ID") or "").strip()
+    if web_project_id and not web_project_id.startswith("your-") and admin_project_id != web_project_id:
+        current_app.logger.error(
+            f"Firebase project ID mismatch: Admin='{admin_project_id}' vs Web='{web_project_id}'."
+        )
+        return (
+            "Firebase Admin SDK project ID does not match the configured Firebase Web SDK project ID."
+        )
+    return None
 
 
 def build_service_account_from_env():
@@ -95,9 +121,9 @@ def ensure_service_account_file_from_env(target_path):
                 content = fh.read().strip()
             if content:
                 _parse_service_account_json(content)
-                return True, None  # Existing valid credentials file preserved untouched
+                return True, None  # Preserve existing valid credentials file
         except Exception:
-            pass  # Existing file is empty or invalid; only overwrite if full env vars exist
+            pass
 
     payload, missing = build_service_account_from_env()
     if not payload:
@@ -110,13 +136,31 @@ def ensure_service_account_file_from_env(target_path):
     return True, None
 
 
+def _load_service_account_file(file_path, display_path):
+    """Read, parse, and project-validate a Firebase service account JSON file safely."""
+    try:
+        with open(file_path, "r", encoding="utf-8") as fh:
+            raw_content = fh.read().strip()
+        if not raw_content:
+            return None, f"Firebase service account file at '{display_path}' is empty."
+        parsed = _parse_service_account_json(raw_content)
+        proj_err = _validate_project_id_match(parsed)
+        if proj_err:
+            return None, proj_err
+        return parsed, None
+    except Exception as exc:
+        current_app.logger.error(f"Invalid Firebase service account file at '{display_path}': {type(exc).__name__}")
+        return None, f"Firebase service account JSON file at '{display_path}' is invalid or unreadable."
+
+
 def _resolve_credentials_source():
     """
-    Resolve Firebase Admin credentials from env/config.
+    Resolve Firebase Admin credentials securely without logging secret contents.
     Priority:
-      1. FIREBASE_SERVICE_ACCOUNT_JSON / FIREBASE_CREDENTIALS_JSON (Render / cloud deployment)
-      2. FIREBASE_SERVICE_ACCOUNT_PATH / FIREBASE_CREDENTIALS_PATH (local dev file or auto-built from split env vars)
-      3. Split env vars directly in memory if no path is configured
+      1. FIREBASE_SERVICE_ACCOUNT_JSON / FIREBASE_CREDENTIALS_JSON (JSON string or base64 env var)
+      2. Explicit FIREBASE_SERVICE_ACCOUNT_PATH / FIREBASE_CREDENTIALS_PATH override
+      3. Default paths: Render (/etc/secrets/firebase-service-account.json), then local (instance/firebase-service-account.json)
+      4. Split env vars if all required fields are provided
     Returns (kind, source, error_message).
     """
     creds_json = (
@@ -126,32 +170,36 @@ def _resolve_credentials_source():
     ).strip()
     if creds_json:
         try:
-            return "json", _parse_service_account_json(creds_json), None
+            parsed = _parse_service_account_json(creds_json)
+            proj_err = _validate_project_id_match(parsed)
+            if proj_err:
+                return None, None, proj_err
+            return "json", parsed, None
         except Exception as exc:
-            current_app.logger.error(f"Invalid Firebase service account JSON configuration: {exc}")
+            current_app.logger.error(f"Invalid Firebase service account JSON configuration: {type(exc).__name__}")
             return None, None, "Firebase Admin service account JSON is invalid or malformed."
 
-    raw_path = (
+    explicit_path = (
         current_app.config.get("FIREBASE_SERVICE_ACCOUNT_PATH")
         or current_app.config.get("FIREBASE_CREDENTIALS_PATH")
         or ""
     ).strip()
 
-    if raw_path:
-        abs_path = raw_path if os.path.isabs(raw_path) else os.path.join(current_app.root_path, raw_path)
+    if explicit_path:
+        abs_path = explicit_path if os.path.isabs(explicit_path) else os.path.join(current_app.root_path, explicit_path)
         if os.path.isfile(abs_path):
-            try:
-                with open(abs_path, "r", encoding="utf-8") as fh:
-                    raw_content = fh.read().strip()
-                if raw_content:
-                    return "json", _parse_service_account_json(raw_content), None
-            except Exception as exc:
-                current_app.logger.error(f"Invalid Firebase service account file at '{raw_path}': {exc}")
-                return None, None, f"Firebase service account JSON file at '{raw_path}' is invalid or unreadable."
+            parsed, err = _load_service_account_file(abs_path, explicit_path)
+            if parsed:
+                return "json", parsed, None
+            # Only fall through to split env generation if the file was empty
+            if "empty" not in (err or "").lower():
+                return None, None, err
 
-        # Try generating from split env vars if all required fields exist in environment
         payload, missing = build_service_account_from_env()
         if payload:
+            proj_err = _validate_project_id_match(payload)
+            if proj_err:
+                return None, None, proj_err
             ok, gen_err = ensure_service_account_file_from_env(abs_path)
             if ok:
                 return "json", payload, None
@@ -160,18 +208,35 @@ def _resolve_credentials_source():
         return (
             None,
             None,
-            f"Firebase service account file not found or empty at '{raw_path}'. "
-            f"Either paste the downloaded service account JSON into '{raw_path}' or set: {', '.join(missing)}.",
+            f"Firebase service account file not found or empty at '{explicit_path}'. "
+            f"Verify FIREBASE_SERVICE_ACCOUNT_PATH or provide the service account JSON.",
         )
+
+    # No explicit override: check Render Secret File first, then local instance path
+    local_abs = os.path.join(current_app.root_path, LOCAL_DEFAULT_SECRET_PATH)
+    for candidate_path, label in (
+        (RENDER_DEFAULT_SECRET_PATH, RENDER_DEFAULT_SECRET_PATH),
+        (local_abs, LOCAL_DEFAULT_SECRET_PATH),
+    ):
+        if os.path.isfile(candidate_path):
+            parsed, err = _load_service_account_file(candidate_path, label)
+            if parsed:
+                return "json", parsed, None
+            return None, None, err
 
     payload, missing = build_service_account_from_env()
     if payload:
+        proj_err = _validate_project_id_match(payload)
+        if proj_err:
+            return None, None, proj_err
         return "json", payload, None
 
     return (
         None,
         None,
-        f"Firebase Admin SDK credentials are not configured. Missing: {', '.join(missing)}.",
+        "Firebase Admin SDK credentials are not configured on the server. "
+        f"Expected '{LOCAL_DEFAULT_SECRET_PATH}' (local) or '{RENDER_DEFAULT_SECRET_PATH}' (Render), "
+        "or FIREBASE_SERVICE_ACCOUNT_PATH.",
     )
 
 
@@ -181,23 +246,31 @@ def is_firebase_admin_configured():
 
 
 def get_firebase_admin_app():
-    """Initialize and return the named Firebase Admin app cleanly without exposing secrets."""
-    app_name = "rentease_firebase"
-    if app_name in firebase_admin._apps:
-        return firebase_admin.get_app(app_name)
+    """Initialize and return the Firebase Admin app once (thread-safe, without logging secrets)."""
+    if _FIREBASE_APP_NAME in firebase_admin._apps:
+        return firebase_admin.get_app(_FIREBASE_APP_NAME)
 
-    kind, source, err = _resolve_credentials_source()
-    if not kind:
-        if err:
-            current_app.logger.warning(err)
-        return None
+    with _firebase_init_lock:
+        if _FIREBASE_APP_NAME in firebase_admin._apps:
+            return firebase_admin.get_app(_FIREBASE_APP_NAME)
 
-    try:
-        cred = credentials.Certificate(source)
-        return firebase_admin.initialize_app(cred, name=app_name)
-    except Exception as exc:
-        current_app.logger.error(f"Failed to initialize Firebase Admin SDK: {exc}")
-        return None
+        kind, source, err = _resolve_credentials_source()
+        if not kind:
+            if err:
+                current_app.logger.warning(err)
+            return None
+
+        try:
+            cred = credentials.Certificate(source)
+            return firebase_admin.initialize_app(cred, name=_FIREBASE_APP_NAME)
+        except ValueError:
+            if _FIREBASE_APP_NAME in firebase_admin._apps:
+                return firebase_admin.get_app(_FIREBASE_APP_NAME)
+            current_app.logger.error("Failed to initialize Firebase Admin SDK: ValueError")
+            return None
+        except Exception as exc:
+            current_app.logger.error(f"Failed to initialize Firebase Admin SDK: {type(exc).__name__}")
+            return None
 
 
 def verify_firebase_id_token(id_token):
@@ -217,7 +290,7 @@ def verify_firebase_id_token(id_token):
     try:
         decoded = firebase_auth.verify_id_token(token, app=fb_app)
     except Exception as exc:
-        current_app.logger.warning(f"Firebase token verification failed: {exc}")
+        current_app.logger.warning(f"Firebase token verification failed: {type(exc).__name__}")
         return None, "Invalid or expired Google sign-in token. Please try again."
 
     uid = (decoded.get("uid") or decoded.get("sub") or "").strip()

@@ -45,7 +45,7 @@ class Config:
     FIREBASE_APP_ID = os.getenv("FIREBASE_APP_ID", "")
     FIREBASE_SERVICE_ACCOUNT_PATH = (
         os.getenv("FIREBASE_SERVICE_ACCOUNT_PATH", "")
-        or os.getenv("FIREBASE_CREDENTIALS_PATH", "instance/firebase-service-account.json")
+        or os.getenv("FIREBASE_CREDENTIALS_PATH", "")
     )
     FIREBASE_CREDENTIALS_PATH = os.getenv("FIREBASE_CREDENTIALS_PATH", "")
     FIREBASE_SERVICE_ACCOUNT_JSON = (

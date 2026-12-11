@@ -369,3 +369,106 @@ def test_split_env_service_account_generation_and_preserve_existing(tmp_path, mo
         assert json.loads(target.read_text(encoding="utf-8"))["private_key_id"] == "keyid123"
 
 
+def test_render_secret_path_local_path_override_and_project_id_validation(tmp_path, monkeypatch):
+    import json
+
+    class PathResolutionConfig(FirebaseTestConfig):
+        FIREBASE_PROJECT_ID = "rental-system-427f7"
+        FIREBASE_SERVICE_ACCOUNT_PATH = ""
+        FIREBASE_CREDENTIALS_PATH = ""
+        FIREBASE_SERVICE_ACCOUNT_JSON = ""
+        FIREBASE_CREDENTIALS_JSON = ""
+
+    def _make_sa(proj_id):
+        return json.dumps({
+            "type": "service_account",
+            "project_id": proj_id,
+            "private_key_id": "kid1",
+            "private_key": "-----BEGIN PRIVATE KEY-----\nMIIBVQ==\n-----END PRIVATE KEY-----\n",
+            "client_email": f"sa@{proj_id}.iam.gserviceaccount.com",
+            "client_id": "123",
+        })
+
+    render_file = tmp_path / "render_sa.json"
+    render_file.write_text(_make_sa("rental-system-427f7"), encoding="utf-8")
+    override_file = tmp_path / "override_sa.json"
+    override_file.write_text(_make_sa("rental-system-427f7"), encoding="utf-8")
+
+    # 1. Default without explicit override resolves Render Secret File path first
+    monkeypatch.setattr(fb_service, "RENDER_DEFAULT_SECRET_PATH", str(render_file))
+    app_render = create_app(PathResolutionConfig)
+    with app_render.app_context():
+        kind, src, err = fb_service._resolve_credentials_source()
+        assert err is None
+        assert kind == "json"
+        assert src["project_id"] == "rental-system-427f7"
+
+    # 2. Explicit FIREBASE_SERVICE_ACCOUNT_PATH overrides default paths
+    class OverrideConfig(PathResolutionConfig):
+        FIREBASE_SERVICE_ACCOUNT_PATH = str(override_file)
+
+    app_override = create_app(OverrideConfig)
+    with app_override.app_context():
+        kind, src, err = fb_service._resolve_credentials_source()
+        assert err is None
+        assert kind == "json"
+        assert src["project_id"] == "rental-system-427f7"
+
+    # 3. Project ID mismatch between Admin JSON and Web SDK fails cleanly with 503
+    mismatch_file = tmp_path / "mismatch_sa.json"
+    mismatch_file.write_text(_make_sa("other-project-999"), encoding="utf-8")
+
+    class MismatchConfig(PathResolutionConfig):
+        FIREBASE_SERVICE_ACCOUNT_PATH = str(mismatch_file)
+
+    app_mismatch = create_app(MismatchConfig)
+    with app_mismatch.app_context():
+        db.create_all()
+        res = app_mismatch.test_client().post("/auth/firebase-login", json={"id_token": "tok"})
+        assert res.status_code == 503
+        assert "does not match" in res.get_json()["error"].lower()
+        db.drop_all()
+
+
+def test_firebase_admin_initialized_only_once(tmp_path, monkeypatch):
+    import json
+    import firebase_admin
+
+    sa_file = tmp_path / "once_sa.json"
+    sa_file.write_text(json.dumps({
+        "type": "service_account",
+        "project_id": "rental-system-427f7",
+        "private_key_id": "kid1",
+        "private_key": "-----BEGIN PRIVATE KEY-----\nMIIBVQ==\n-----END PRIVATE KEY-----\n",
+        "client_email": "sa@rental-system-427f7.iam.gserviceaccount.com",
+    }), encoding="utf-8")
+
+    class OnceConfig(FirebaseTestConfig):
+        FIREBASE_PROJECT_ID = "rental-system-427f7"
+        FIREBASE_SERVICE_ACCOUNT_PATH = str(sa_file)
+
+    fake_apps = {}
+    init_calls = {"count": 0}
+    sentinel_app = object()
+
+    monkeypatch.setattr(firebase_admin, "_apps", fake_apps)
+    monkeypatch.setattr(firebase_admin, "get_app", lambda name: fake_apps[name])
+    monkeypatch.setattr(fb_service.credentials, "Certificate", lambda src: object())
+
+    def fake_init(cred, name=None):
+        init_calls["count"] += 1
+        fake_apps[name] = sentinel_app
+        return sentinel_app
+
+    monkeypatch.setattr(firebase_admin, "initialize_app", fake_init)
+
+    app_once = create_app(OnceConfig)
+    with app_once.app_context():
+        a1 = fb_service.get_firebase_admin_app()
+        a2 = fb_service.get_firebase_admin_app()
+        assert a1 is sentinel_app
+        assert a2 is sentinel_app
+        assert init_calls["count"] == 1
+
+
+

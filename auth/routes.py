@@ -117,7 +117,7 @@ def firebase_login():
         err_lower = err.lower()
         is_config_err = any(
             phrase in err_lower
-            for phrase in ("not configured", "not found", "invalid or malformed", "invalid or unreadable")
+            for phrase in ("not configured", "not found", "invalid or malformed", "invalid or unreadable", "does not match")
         )
         status_code = 503 if is_config_err else 401
         return jsonify({"success": False, "error": err}), status_code

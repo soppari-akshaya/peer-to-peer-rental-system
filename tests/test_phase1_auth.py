@@ -322,7 +322,7 @@ def test_logout_post_remember_me_and_all_roles_with_csrf():
         db.session.commit()
 
         https_url = "https://rentease.onrender.com"
-        https_headers = {"X-Forwarded-Proto": "https"}
+        https_headers = {"X-Forwarded-Proto": "https", "Referer": "https://rentease.onrender.com/"}
         c = prod_app.test_client()
 
         for email, dash_path in [

@@ -221,18 +221,18 @@
                 <button type="button" class="btn btn-sm btn-link text-danger p-0 text-decoration-none" id="clear-attachment-btn">Remove</button>
             </div>
 
-            <!-- Live Message Composer -->
-            <div class="chat-composer p-2 p-md-3 border-top flex-shrink-0">
+            <!-- WhatsApp-Style Fixed Bottom Message Composer -->
+            <div class="chat-composer border-top flex-shrink-0">
                 <div id="chat-error-alert" class="alert alert-danger py-1 px-2 mb-2 small d-none"></div>
-                <form id="chat-form" action="{{ url_for('chat.conversation', conv_id=active_conv.id) }}" method="POST" enctype="multipart/form-data" class="d-flex align-items-end gap-2">
+                <form id="chat-form" action="{{ url_for('chat.conversation', conv_id=active_conv.id) }}" method="POST" enctype="multipart/form-data" class="chat-composer-form d-flex align-items-end gap-2">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label class="btn btn-outline-secondary chat-attach-btn flex-shrink-0" title="Attach image, PDF, or TXT (max 5 MB)">
+                    <label class="btn chat-attach-btn flex-shrink-0" title="Attach image, PDF, or TXT (max 5 MB)" aria-label="Attach file">
                         <i class="bi bi-paperclip"></i>
                         <input type="file" id="chat-file-input" name="attachment" class="d-none" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt">
                     </label>
                     <textarea id="chat-input" name="content" class="form-control chat-textarea" rows="1" maxlength="2000"
-                              placeholder="Type a message (Enter to send, Shift+Enter for new line)..." autocomplete="off"></textarea>
-                    <button type="submit" id="chat-send-btn" class="btn btn-primary px-3 flex-shrink-0" title="Send message">
+                              placeholder="Type a message..." aria-label="Type a message" autocomplete="off"></textarea>
+                    <button type="submit" id="chat-send-btn" class="btn btn-primary chat-send-btn flex-shrink-0" title="Send message" aria-label="Send message">
                         <i class="bi bi-send-fill"></i>
                     </button>
                 </form>
@@ -377,11 +377,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function autoGrowTextarea() {
         if (!input) return;
-        input.style.height = "auto";
-        input.style.height = Math.min(input.scrollHeight, 120) + "px";
+        input.style.height = "42px";
+        var targetH = Math.min(Math.max(input.scrollHeight, 42), 120);
+        input.style.height = targetH + "px";
+        input.style.overflowY = input.scrollHeight > 120 ? "auto" : "hidden";
     }
 
     if (input) {
+        autoGrowTextarea();
         input.addEventListener("input", autoGrowTextarea);
     }
 
@@ -582,6 +585,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (form && input) {
         var lastTypingSentAt = 0;
         var stopTypingTimer = null;
+        var isSending = false;
 
         function emitStopTyping() {
             clearTimeout(stopTypingTimer);
@@ -607,21 +611,27 @@ document.addEventListener("DOMContentLoaded", function () {
         });
 
         input.addEventListener("keydown", function (e) {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
                 e.preventDefault();
-                form.requestSubmit();
+                if (typeof form.requestSubmit === "function") {
+                    form.requestSubmit();
+                } else {
+                    form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+                }
             }
         });
 
         form.addEventListener("submit", function (e) {
             e.preventDefault();
             clearError();
+            if (isSending) return;
 
             var text = input.value.trim();
             var hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
             if (!text && !hasFile) return;
 
             emitStopTyping();
+            isSending = true;
 
             if (hasFile || !socket.connected) {
                 var fd = new FormData(form);
@@ -652,6 +662,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     showError("Network error while sending message.");
                 })
                 .finally(function () {
+                    isSending = false;
                     if (sendBtn) sendBtn.disabled = false;
                 });
                 return;
@@ -659,6 +670,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (sendBtn) sendBtn.disabled = true;
             socket.emit("send_chat_message", { conversation_id: convId, content: text }, function (ack) {
+                isSending = false;
                 if (sendBtn) sendBtn.disabled = false;
                 if (ack && !ack.ok) {
                     showError(ack.error || "Unable to send message.");

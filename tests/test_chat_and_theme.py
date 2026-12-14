@@ -459,6 +459,20 @@ def test_message_bubble_layout_and_alignment(app_ctx):
     assert "white-space: pre-wrap;" not in bubble_block
     assert ".chat-bubble-text {\n    white-space: pre-wrap;" in css_resp or ".chat-bubble-text {\r\n    white-space: pre-wrap;" in css_resp
 
+    # Verify WhatsApp-style pill composer HTML, placeholder, controls, and JS handlers
+    assert 'placeholder="Type a message..."' in html
+    assert "chat-attach-btn" in html
+    assert "chat-send-btn" in html
+    assert 'e.key === "Enter" && !e.shiftKey' in html
+    assert "if (!text && !hasFile) return;" in html
+
+    # Verify composer pill CSS (compact height, rounded borders, circular controls, dark theme, mobile)
+    assert "border-radius: 22px;" in css_resp
+    assert "min-height: 42px;" in css_resp
+    assert "max-height: 120px;" in css_resp
+    assert '[data-theme="dark"] .chat-textarea' in css_resp
+    assert "min-height: 38px;" in css_resp
+
 
 def test_logout_and_realtime_chat_security(app_ctx):
     from chat.events import is_user_online

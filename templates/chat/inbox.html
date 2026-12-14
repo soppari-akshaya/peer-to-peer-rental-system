@@ -1,6 +1,10 @@
 {% extends "dashboard_base.html" %}
 {% block title %}Messages | RentEase{% endblock %}
 
+{% block styles %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
 {% macro render_avatar(user_obj, size=44) %}
     {% if user_obj and user_obj.profile_image_url %}
         <img src="{{ user_obj.profile_image_url }}" class="rounded-circle object-fit-cover flex-shrink-0" width="{{ size }}" height="{{ size }}" alt="{{ user_obj.full_name }}">
@@ -61,7 +65,11 @@
                             <div class="d-flex justify-content-between align-items-center gap-2 mt-1">
                                 <span class="text-muted chat-list-preview" data-conv-preview="{{ conv.id }}">
                                     {% if last_msg %}
-                                        {% if last_msg.sender_id == current_user.id %}You: {% endif %}{% if last_msg.content %}{{ last_msg.content }}{% elif last_msg.attachment_path %}Attachment{% endif %}
+                                        {% if last_msg.sender_id == current_user.id %}You: {% endif %}
+                                        {%- if last_msg.message_type == 'current_location' -%}Current Location
+                                        {%- elif last_msg.message_type == 'live_location' -%}{{ 'Live Location' if last_msg.is_live_currently_active else 'Live Location Ended' }}
+                                        {%- elif last_msg.content -%}{{ last_msg.content }}
+                                        {%- elif last_msg.attachment_path -%}Attachment{% endif -%}
                                     {% else %}
                                         Start conversation
                                     {% endif %}
@@ -144,15 +152,45 @@
                 {% set msg_status = msg.effective_status %}
                 <div class="chat-msg-row {% if is_mine %}chat-msg-row-sent{% else %}chat-msg-row-received{% endif %}" data-message-id="{{ msg.id }}">
                     <div class="chat-bubble {% if is_mine %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}">
-                        {%- if msg.attachment_path -%}
-                            {%- if msg.is_image_attachment -%}
-                                <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="d-block mb-1"><img src="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" alt="{{ msg.attachment_name or 'Image attachment' }}" class="chat-attachment-img rounded-2"></a>
+                        {%- if msg.message_type == 'current_location' and msg.latitude is not none and msg.longitude is not none -%}
+                            <div class="chat-location-card" data-location-card="{{ msg.id }}">
+                                <div class="chat-location-map" data-map-msg-id="{{ msg.id }}" data-map-lat="{{ msg.latitude }}" data-map-lng="{{ msg.longitude }}" data-map-type="current"></div>
+                                <div class="chat-location-info">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-primary-subtle text-primary"><i class="bi bi-geo-alt-fill me-1"></i>Current Location</span>
+                                    </div>
+                                    <a href="https://www.google.com/maps?q={{ msg.latitude }},{{ msg.longitude }}" target="_blank" rel="noopener noreferrer" class="chat-gmaps-link"><i class="bi bi-box-arrow-up-right"></i> Open in Google Maps</a>
+                                </div>
+                            </div>
+                        {%- elif msg.message_type == 'live_location' -%}
+                            {%- if msg.is_live_currently_active and msg.latitude is not none and msg.longitude is not none -%}
+                                <div class="chat-location-card" data-location-card="{{ msg.id }}" data-live-card="{{ msg.id }}">
+                                    <div class="chat-location-map" data-map-msg-id="{{ msg.id }}" data-map-lat="{{ msg.latitude }}" data-map-lng="{{ msg.longitude }}" data-map-type="live"></div>
+                                    <div class="chat-location-info">
+                                        <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                                            <span class="badge bg-success-subtle text-success"><i class="bi bi-broadcast me-1"></i>Live Location</span>
+                                            <small class="text-muted fw-medium" data-live-expires="{{ msg.live_expires_at.isoformat() }}Z" data-live-msg-id="{{ msg.id }}" data-live-owner="{{ msg.sender_id }}">Active</small>
+                                        </div>
+                                        <a href="https://www.google.com/maps?q={{ msg.latitude }},{{ msg.longitude }}" target="_blank" rel="noopener noreferrer" class="chat-gmaps-link" data-live-gmaps="{{ msg.id }}"><i class="bi bi-box-arrow-up-right"></i> Open in Google Maps</a>
+                                        {%- if is_mine -%}
+                                        <button type="button" class="btn btn-sm btn-outline-danger w-100 mt-2 stop-live-btn" data-stop-live="{{ msg.id }}">Stop Sharing</button>
+                                        {%- endif -%}
+                                    </div>
+                                </div>
                             {%- else -%}
-                                <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="chat-attachment-file d-inline-flex align-items-center gap-1 mb-1"><i class="bi bi-file-earmark-arrow-down"></i><span>{{ msg.attachment_name or 'Download Attachment' }}</span></a>
+                                <div class="chat-location-ended" data-location-card="{{ msg.id }}"><i class="bi bi-geo-alt me-1"></i>Live Location Ended</div>
                             {%- endif -%}
-                        {%- endif -%}
-                        {%- if msg.content -%}
-                            <div class="chat-bubble-text">{{ msg.content }}</div>
+                        {%- else -%}
+                            {%- if msg.attachment_path -%}
+                                {%- if msg.is_image_attachment -%}
+                                    <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="d-block mb-1"><img src="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" alt="{{ msg.attachment_name or 'Image attachment' }}" class="chat-attachment-img rounded-2"></a>
+                                {%- else -%}
+                                    <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="chat-attachment-file d-inline-flex align-items-center gap-1 mb-1"><i class="bi bi-file-earmark-arrow-down"></i><span>{{ msg.attachment_name or 'Download Attachment' }}</span></a>
+                                {%- endif -%}
+                            {%- endif -%}
+                            {%- if msg.content -%}
+                                <div class="chat-bubble-text">{{ msg.content }}</div>
+                            {%- endif -%}
                         {%- endif -%}
                         <div class="chat-bubble-meta"><span>{{ msg.time_label_ist }}</span>{% if is_mine %}<span class="chat-receipt {% if msg_status == 'read' %}is-read{% endif %}" data-status="{{ msg_status }}" title="{{ msg_status|capitalize }}">{% if msg_status == 'sent' %}<i class="bi bi-check2"></i>{% else %}<i class="bi bi-check2-all"></i>{% endif %}</span>{% endif %}</div>
                     </div>
@@ -160,7 +198,7 @@
                 {% else %}
                 <div id="chat-empty-placeholder" class="text-center text-muted my-auto py-4 small">
                     <i class="bi bi-chat-heart fs-2 d-block mb-2 opacity-50"></i>
-                    No messages yet. Say hello to start the conversation!
+                    No messages yet. Say hello or share a location to coordinate pickup!
                 </div>
                 {% endfor %}
             </div>
@@ -180,10 +218,28 @@
                 <div id="chat-error-alert" class="alert alert-danger py-1 px-2 mb-2 small d-none"></div>
                 <form id="chat-form" action="{{ url_for('chat.conversation', conv_id=active_conv.id) }}" method="POST" enctype="multipart/form-data" class="chat-composer-form d-flex align-items-end gap-2">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label class="btn chat-attach-btn flex-shrink-0" title="Attach image, PDF, or TXT (max 5 MB)" aria-label="Attach file">
-                        <i class="bi bi-paperclip"></i>
-                        <input type="file" id="chat-file-input" name="attachment" class="d-none" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt">
-                    </label>
+                    <input type="file" id="chat-file-input" name="attachment" class="d-none" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt">
+
+                    <div class="chat-attach-wrap flex-shrink-0">
+                        <div id="chat-attach-menu" class="chat-attach-menu shadow rounded-3 border d-none" role="menu">
+                            <button type="button" class="chat-attach-menu-item" id="menu-share-current-location" role="menuitem">
+                                <i class="bi bi-geo-alt-fill text-primary"></i>
+                                <span>Share Current Location</span>
+                            </button>
+                            <button type="button" class="chat-attach-menu-item" id="menu-share-live-location" role="menuitem">
+                                <i class="bi bi-broadcast text-success"></i>
+                                <span>Share Live Location</span>
+                            </button>
+                            <label class="chat-attach-menu-item mb-0" for="chat-file-input" id="menu-attach-file" role="menuitem">
+                                <i class="bi bi-file-earmark-image text-secondary"></i>
+                                <span>Attach Photo / File</span>
+                            </label>
+                        </div>
+                        <button type="button" id="chat-attach-menu-btn" class="btn chat-attach-btn" title="Attachments &amp; Location" aria-label="Attachment menu" aria-haspopup="true" aria-expanded="false">
+                            <i class="bi bi-paperclip"></i>
+                        </button>
+                    </div>
+
                     <textarea id="chat-input" name="content" class="form-control chat-textarea" rows="1" maxlength="2000"
                               placeholder="Type a message..." aria-label="Type a message" autocomplete="off"></textarea>
                     <button type="submit" id="chat-send-btn" class="btn btn-primary chat-send-btn flex-shrink-0" title="Send message" aria-label="Send message">
@@ -204,10 +260,63 @@
         </div>
     </div>
 </div>
+
+<!-- Explicit Confirmation Modal for Current / Live Location Sharing -->
+<div class="modal fade" id="locationShareModal" tabindex="-1" aria-labelledby="locationShareModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-bottom">
+                <h6 class="modal-title fw-bold d-flex align-items-center gap-2" id="locationShareModalTitle">
+                    <i class="bi bi-geo-alt-fill text-primary"></i>
+                    <span id="loc-modal-title-text">Share Location</span>
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3" id="loc-modal-desc"></p>
+
+                <div id="loc-duration-group" class="mb-3 d-none">
+                    <label class="form-label small fw-semibold mb-2">Live Sharing Duration</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <label class="btn btn-outline-primary btn-sm">
+                            <input type="radio" name="live_duration" value="15" checked class="me-1"> 15 minutes
+                        </label>
+                        <label class="btn btn-outline-primary btn-sm">
+                            <input type="radio" name="live_duration" value="60" class="me-1"> 1 hour
+                        </label>
+                        <label class="btn btn-outline-primary btn-sm">
+                            <input type="radio" name="live_duration" value="480" class="me-1"> 8 hours
+                        </label>
+                    </div>
+                </div>
+
+                <div id="loc-modal-error" class="alert alert-danger py-2 px-3 small d-none mb-3"></div>
+
+                <div id="loc-preview-wrap" class="d-none mb-3">
+                    <div id="loc-modal-map" class="chat-modal-map mb-2"></div>
+                    <div class="small text-muted d-flex justify-content-between">
+                        <span>Ready to share with {{ peer.full_name if peer else 'recipient' }}</span>
+                        <span id="loc-preview-coords" class="fw-medium"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loc-fetch-btn">
+                    <i class="bi bi-crosshair me-1"></i> Allow &amp; Locate Me
+                </button>
+                <button type="button" class="btn btn-sm btn-primary d-none" id="loc-confirm-send-btn">
+                    <i class="bi bi-send-fill me-1"></i> Confirm &amp; Share
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     var searchInput = document.getElementById("chat-search-input");
@@ -240,9 +349,8 @@ document.addEventListener("DOMContentLoaded", function () {
     window._renteaseSocket = socket;
 
     socket.on("force_logout", function (data) {
-        try {
-            socket.disconnect();
-        } catch (e) {}
+        stopAllLocalWatches();
+        try { socket.disconnect(); } catch (e) {}
         document.documentElement.style.visibility = "hidden";
         window.location.replace((data && data.redirect_url) || "{{ url_for('auth.login') }}");
     });
@@ -291,6 +399,23 @@ document.addEventListener("DOMContentLoaded", function () {
         updateConversationRow(payload);
     });
 
+    // Global geo watch cleanup helpers
+    var activeLiveState = { msgId: null, watchId: null, expiryTimer: null, lastSentAt: 0 };
+
+    function stopAllLocalWatches() {
+        if (activeLiveState.watchId != null && navigator.geolocation) {
+            try { navigator.geolocation.clearWatch(activeLiveState.watchId); } catch (e) {}
+        }
+        if (window._renteaseGeoWatchId != null && navigator.geolocation) {
+            try { navigator.geolocation.clearWatch(window._renteaseGeoWatchId); } catch (e) {}
+        }
+        if (activeLiveState.expiryTimer) {
+            clearTimeout(activeLiveState.expiryTimer);
+        }
+        activeLiveState = { msgId: null, watchId: null, expiryTimer: null, lastSentAt: 0 };
+        window._renteaseGeoWatchId = null;
+    }
+
     if (!convId) {
         return;
     }
@@ -309,11 +434,125 @@ document.addEventListener("DOMContentLoaded", function () {
     var statusBanner = document.getElementById("socket-status-banner");
     var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
     var renderedMessageIds = new Set();
+    var locationMaps = {};  // msgId -> { map, marker }
 
     document.querySelectorAll("[data-message-id]").forEach(function (el) {
         var idNum = parseInt(el.getAttribute("data-message-id"), 10);
         if (!isNaN(idNum)) renderedMessageIds.add(idNum);
     });
+
+    function initLocationMap(el) {
+        if (!el) return;
+        var msgId = el.getAttribute("data-map-msg-id");
+        var lat = parseFloat(el.getAttribute("data-map-lat"));
+        var lng = parseFloat(el.getAttribute("data-map-lng"));
+        if (isNaN(lat) || isNaN(lng)) return;
+
+        if (typeof L === "undefined") {
+            el.className = "chat-location-map d-flex align-items-center justify-content-center small text-muted";
+            el.textContent = lat.toFixed(5) + ", " + lng.toFixed(5);
+            return;
+        }
+        if (msgId && locationMaps[msgId]) {
+            locationMaps[msgId].marker.setLatLng([lat, lng]);
+            locationMaps[msgId].map.setView([lat, lng], 15);
+            return;
+        }
+        var map = L.map(el, { zoomControl: false, scrollWheelZoom: false }).setView([lat, lng], 15);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap"
+        }).addTo(map);
+        var marker = L.marker([lat, lng]).addTo(map);
+        if (msgId) {
+            locationMaps[msgId] = { map: map, marker: marker };
+        }
+        setTimeout(function () { map.invalidateSize(); }, 150);
+    }
+
+    document.querySelectorAll(".chat-location-map[data-map-lat]").forEach(initLocationMap);
+
+    function markLocationCardEnded(msgId) {
+        if (!msgId) return;
+        if (locationMaps[msgId] && locationMaps[msgId].map) {
+            try { locationMaps[msgId].map.remove(); } catch (e) {}
+            delete locationMaps[msgId];
+        }
+        var card = document.querySelector('[data-location-card="' + msgId + '"]');
+        if (card) {
+            card.outerHTML = '<div class="chat-location-ended" data-location-card="' + msgId + '"><i class="bi bi-geo-alt me-1"></i>Live Location Ended</div>';
+        }
+        if (activeLiveState.msgId && Number(activeLiveState.msgId) === Number(msgId)) {
+            stopAllLocalWatches();
+        }
+    }
+
+    function stopLiveLocation(msgId) {
+        if (!msgId) return;
+        if (activeLiveState.msgId && Number(activeLiveState.msgId) === Number(msgId)) {
+            stopAllLocalWatches();
+        }
+        if (socket && socket.connected) {
+            socket.emit("stop_live_location", { conversation_id: convId, message_id: msgId }, function (ack) {
+                if (!ack || !ack.ok) {
+                    fetch("/chat/" + convId + "/location/stop/" + msgId, {
+                        method: "POST",
+                        headers: { "X-CSRFToken": csrfToken }
+                    }).catch(function () {});
+                }
+            });
+        } else {
+            fetch("/chat/" + convId + "/location/stop/" + msgId, {
+                method: "POST",
+                headers: { "X-CSRFToken": csrfToken }
+            }).catch(function () {});
+        }
+        markLocationCardEnded(msgId);
+    }
+
+    document.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-stop-live]");
+        if (btn) {
+            var mid = parseInt(btn.getAttribute("data-stop-live"), 10);
+            if (!isNaN(mid)) stopLiveLocation(mid);
+        }
+    });
+
+    function formatRemaining(ms) {
+        var totalSec = Math.max(0, Math.floor(ms / 1000));
+        if (totalSec >= 3600) {
+            var hrs = Math.floor(totalSec / 3600);
+            var mins = Math.floor((totalSec % 3600) / 60);
+            return hrs + "h " + mins + "m left";
+        }
+        var m = Math.floor(totalSec / 60);
+        var s = totalSec % 60;
+        return m + "m " + s + "s left";
+    }
+
+    function refreshLiveCountdowns() {
+        var now = Date.now();
+        document.querySelectorAll("[data-live-expires]").forEach(function (el) {
+            var iso = el.getAttribute("data-live-expires");
+            var mid = parseInt(el.getAttribute("data-live-msg-id"), 10);
+            var ownerId = parseInt(el.getAttribute("data-live-owner"), 10);
+            if (!iso) return;
+            var diff = Date.parse(iso) - now;
+            if (isNaN(diff) || diff <= 0) {
+                if (!isNaN(mid)) {
+                    if (ownerId === Number(currentUserId)) {
+                        stopLiveLocation(mid);
+                    } else {
+                        markLocationCardEnded(mid);
+                    }
+                }
+                return;
+            }
+            el.textContent = formatRemaining(diff);
+        });
+    }
+    refreshLiveCountdowns();
+    setInterval(refreshLiveCountdowns, 1000);
 
     function showError(msg) {
         if (!errorAlert) return;
@@ -383,6 +622,76 @@ document.addEventListener("DOMContentLoaded", function () {
             : '<i class="bi bi-check2-all"></i>';
     }
 
+    function buildLocationCardNode(data, isMine) {
+        if (data.message_type === "live_location" && (!data.live_active || data.latitude == null || data.longitude == null)) {
+            var ended = document.createElement("div");
+            ended.className = "chat-location-ended";
+            ended.setAttribute("data-location-card", String(data.id));
+            ended.innerHTML = '<i class="bi bi-geo-alt me-1"></i>Live Location Ended';
+            return ended;
+        }
+
+        var card = document.createElement("div");
+        card.className = "chat-location-card";
+        card.setAttribute("data-location-card", String(data.id));
+
+        var mapDiv = document.createElement("div");
+        mapDiv.className = "chat-location-map";
+        mapDiv.setAttribute("data-map-msg-id", String(data.id));
+        mapDiv.setAttribute("data-map-lat", String(data.latitude));
+        mapDiv.setAttribute("data-map-lng", String(data.longitude));
+        mapDiv.setAttribute("data-map-type", data.message_type === "live_location" ? "live" : "current");
+        card.appendChild(mapDiv);
+
+        var info = document.createElement("div");
+        info.className = "chat-location-info";
+
+        var topRow = document.createElement("div");
+        topRow.className = "d-flex justify-content-between align-items-center gap-1 mb-1";
+        var badge = document.createElement("span");
+        if (data.message_type === "live_location") {
+            badge.className = "badge bg-success-subtle text-success";
+            badge.innerHTML = '<i class="bi bi-broadcast me-1"></i>Live Location';
+            topRow.appendChild(badge);
+
+            var cd = document.createElement("small");
+            cd.className = "text-muted fw-medium";
+            cd.setAttribute("data-live-expires", data.live_expires_at || "");
+            cd.setAttribute("data-live-msg-id", String(data.id));
+            cd.setAttribute("data-live-owner", String(data.sender_id));
+            cd.textContent = "Active";
+            topRow.appendChild(cd);
+        } else {
+            badge.className = "badge bg-primary-subtle text-primary";
+            badge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>Current Location';
+            topRow.appendChild(badge);
+        }
+        info.appendChild(topRow);
+
+        var gmaps = document.createElement("a");
+        gmaps.href = "https://www.google.com/maps?q=" + encodeURIComponent(data.latitude + "," + data.longitude);
+        gmaps.target = "_blank";
+        gmaps.rel = "noopener noreferrer";
+        gmaps.className = "chat-gmaps-link";
+        if (data.message_type === "live_location") {
+            gmaps.setAttribute("data-live-gmaps", String(data.id));
+        }
+        gmaps.innerHTML = '<i class="bi bi-box-arrow-up-right"></i> Open in Google Maps';
+        info.appendChild(gmaps);
+
+        if (data.message_type === "live_location" && isMine) {
+            var stopBtn = document.createElement("button");
+            stopBtn.type = "button";
+            stopBtn.className = "btn btn-sm btn-outline-danger w-100 mt-2 stop-live-btn";
+            stopBtn.setAttribute("data-stop-live", String(data.id));
+            stopBtn.textContent = "Stop Sharing";
+            info.appendChild(stopBtn);
+        }
+
+        card.appendChild(info);
+        return card;
+    }
+
     function appendMessage(data) {
         if (!box || !data || !data.id) return;
         var msgId = parseInt(data.id, 10);
@@ -416,35 +725,39 @@ document.addEventListener("DOMContentLoaded", function () {
         var bubble = document.createElement("div");
         bubble.className = "chat-bubble " + (isMine ? "chat-bubble-sent" : "chat-bubble-received");
 
-        if (data.attachment_url) {
-            var link = document.createElement("a");
-            link.href = data.attachment_url;
-            link.target = "_blank";
-            link.rel = "noopener";
-            if (data.is_image_attachment) {
-                link.className = "d-block mb-1";
-                var img = document.createElement("img");
-                img.src = data.attachment_url;
-                img.alt = data.attachment_name || "Attachment";
-                img.className = "chat-attachment-img rounded-2";
-                link.appendChild(img);
-            } else {
-                link.className = "chat-attachment-file d-inline-flex align-items-center gap-1 mb-1";
-                var icon = document.createElement("i");
-                icon.className = "bi bi-file-earmark-arrow-down";
-                var label = document.createElement("span");
-                label.textContent = data.attachment_name || "Download Attachment";
-                link.appendChild(icon);
-                link.appendChild(label);
+        if (data.message_type === "current_location" || data.message_type === "live_location") {
+            bubble.appendChild(buildLocationCardNode(data, isMine));
+        } else {
+            if (data.attachment_url) {
+                var link = document.createElement("a");
+                link.href = data.attachment_url;
+                link.target = "_blank";
+                link.rel = "noopener";
+                if (data.is_image_attachment) {
+                    link.className = "d-block mb-1";
+                    var img = document.createElement("img");
+                    img.src = data.attachment_url;
+                    img.alt = data.attachment_name || "Attachment";
+                    img.className = "chat-attachment-img rounded-2";
+                    link.appendChild(img);
+                } else {
+                    link.className = "chat-attachment-file d-inline-flex align-items-center gap-1 mb-1";
+                    var icon = document.createElement("i");
+                    icon.className = "bi bi-file-earmark-arrow-down";
+                    var label = document.createElement("span");
+                    label.textContent = data.attachment_name || "Download Attachment";
+                    link.appendChild(icon);
+                    link.appendChild(label);
+                }
+                bubble.appendChild(link);
             }
-            bubble.appendChild(link);
-        }
 
-        if (data.content) {
-            var textDiv = document.createElement("div");
-            textDiv.className = "chat-bubble-text";
-            textDiv.textContent = data.content;
-            bubble.appendChild(textDiv);
+            if (data.content) {
+                var textDiv = document.createElement("div");
+                textDiv.className = "chat-bubble-text";
+                textDiv.textContent = data.content;
+                bubble.appendChild(textDiv);
+            }
         }
 
         var meta = document.createElement("div");
@@ -463,6 +776,11 @@ document.addEventListener("DOMContentLoaded", function () {
         bubble.appendChild(meta);
         row.appendChild(bubble);
         box.appendChild(row);
+
+        var mapEl = bubble.querySelector(".chat-location-map[data-map-lat]");
+        if (mapEl) initLocationMap(mapEl);
+        refreshLiveCountdowns();
+
         if (isMine || isNearBottom) {
             scrollToBottom();
         }
@@ -479,6 +797,7 @@ document.addEventListener("DOMContentLoaded", function () {
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data || !data.authenticated) {
+                    stopAllLocalWatches();
                     socket.io.opts.reconnection = false;
                     document.documentElement.style.visibility = "hidden";
                     window.location.replace("{{ url_for('auth.login') }}");
@@ -501,6 +820,32 @@ document.addEventListener("DOMContentLoaded", function () {
                 socket.emit("mark_messages_read", { conversation_id: convId });
             }
         }
+    });
+
+    socket.on("live_location_updated", function (data) {
+        if (!data || Number(data.conversation_id) !== Number(convId)) return;
+        var mid = data.message_id;
+        var entry = locationMaps[mid];
+        if (entry && entry.marker && entry.map) {
+            entry.marker.setLatLng([data.latitude, data.longitude]);
+            entry.map.panTo([data.latitude, data.longitude]);
+        } else {
+            var mapEl = document.querySelector('.chat-location-map[data-map-msg-id="' + mid + '"]');
+            if (mapEl) {
+                mapEl.setAttribute("data-map-lat", String(data.latitude));
+                mapEl.setAttribute("data-map-lng", String(data.longitude));
+                initLocationMap(mapEl);
+            }
+        }
+        var gmLink = document.querySelector('[data-live-gmaps="' + mid + '"]');
+        if (gmLink) {
+            gmLink.href = "https://www.google.com/maps?q=" + encodeURIComponent(data.latitude + "," + data.longitude);
+        }
+    });
+
+    socket.on("live_location_stopped", function (data) {
+        if (!data || Number(data.conversation_id) !== Number(convId)) return;
+        markLocationCardEnded(data.message_id);
     });
 
     function applyStatusUpdate(payload, forcedStatus) {
@@ -551,6 +896,204 @@ document.addEventListener("DOMContentLoaded", function () {
             peerStatusEl.classList.remove("d-none");
         }
     });
+
+    // Attachment popup menu & explicit Geolocation confirmation modal
+    var attachMenuBtn = document.getElementById("chat-attach-menu-btn");
+    var attachMenu = document.getElementById("chat-attach-menu");
+    var menuCurrBtn = document.getElementById("menu-share-current-location");
+    var menuLiveBtn = document.getElementById("menu-share-live-location");
+    var menuFileBtn = document.getElementById("menu-attach-file");
+
+    function closeAttachMenu() {
+        if (!attachMenu || !attachMenuBtn) return;
+        attachMenu.classList.add("d-none");
+        attachMenuBtn.setAttribute("aria-expanded", "false");
+    }
+
+    if (attachMenuBtn && attachMenu) {
+        attachMenuBtn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            var isOpen = !attachMenu.classList.contains("d-none");
+            attachMenu.classList.toggle("d-none", isOpen);
+            attachMenuBtn.setAttribute("aria-expanded", String(!isOpen));
+        });
+        document.addEventListener("click", function (e) {
+            if (!attachMenu.contains(e.target) && e.target !== attachMenuBtn) {
+                closeAttachMenu();
+            }
+        });
+    }
+    if (menuFileBtn) {
+        menuFileBtn.addEventListener("click", closeAttachMenu);
+    }
+
+    var locModalEl = document.getElementById("locationShareModal");
+    var locModal = (locModalEl && typeof bootstrap !== "undefined") ? new bootstrap.Modal(locModalEl) : null;
+    var locTitle = document.getElementById("loc-modal-title-text");
+    var locDesc = document.getElementById("loc-modal-desc");
+    var locDurGroup = document.getElementById("loc-duration-group");
+    var locErr = document.getElementById("loc-modal-error");
+    var locPreviewWrap = document.getElementById("loc-preview-wrap");
+    var locModalMapEl = document.getElementById("loc-modal-map");
+    var locCoordsText = document.getElementById("loc-preview-coords");
+    var locFetchBtn = document.getElementById("loc-fetch-btn");
+    var locConfirmBtn = document.getElementById("loc-confirm-send-btn");
+
+    var locState = { mode: "current", lat: null, lng: null, modalMap: null, modalMarker: null };
+
+    function openLocationModal(mode) {
+        closeAttachMenu();
+        locState.mode = mode;
+        locState.lat = null;
+        locState.lng = null;
+        if (locErr) { locErr.textContent = ""; locErr.classList.add("d-none"); }
+        if (locPreviewWrap) locPreviewWrap.classList.add("d-none");
+        if (locConfirmBtn) locConfirmBtn.classList.add("d-none");
+        if (locFetchBtn) {
+            locFetchBtn.classList.remove("d-none");
+            locFetchBtn.disabled = false;
+            locFetchBtn.innerHTML = '<i class="bi bi-crosshair me-1"></i> Allow &amp; Locate Me';
+        }
+        if (mode === "live") {
+            if (locTitle) locTitle.textContent = "Share Live Location";
+            if (locDesc) locDesc.textContent = "Choose a duration and allow location permission to share real-time updates until you stop or the timer expires.";
+            if (locDurGroup) locDurGroup.classList.remove("d-none");
+        } else {
+            if (locTitle) locTitle.textContent = "Share Current Location";
+            if (locDesc) locDesc.textContent = "Allow location access to preview your current GPS coordinates before confirming to send.";
+            if (locDurGroup) locDurGroup.classList.add("d-none");
+        }
+        if (locModal) locModal.show();
+    }
+
+    if (menuCurrBtn) menuCurrBtn.addEventListener("click", function () { openLocationModal("current"); });
+    if (menuLiveBtn) menuLiveBtn.addEventListener("click", function () { openLocationModal("live"); });
+
+    function showLocModalError(msg) {
+        if (!locErr) return;
+        locErr.textContent = msg;
+        locErr.classList.remove("d-none");
+    }
+
+    if (locFetchBtn) {
+        locFetchBtn.addEventListener("click", function () {
+            if (locErr) locErr.classList.add("d-none");
+            if (!navigator.geolocation) {
+                showLocModalError("Geolocation is not supported by your browser.");
+                return;
+            }
+            locFetchBtn.disabled = true;
+            locFetchBtn.textContent = "Locating...";
+
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    locState.lat = pos.coords.latitude;
+                    locState.lng = pos.coords.longitude;
+                    locFetchBtn.disabled = false;
+                    locFetchBtn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Refresh Location';
+                    if (locPreviewWrap) locPreviewWrap.classList.remove("d-none");
+                    if (locCoordsText) locCoordsText.textContent = locState.lat.toFixed(5) + ", " + locState.lng.toFixed(5);
+                    if (locConfirmBtn) locConfirmBtn.classList.remove("d-none");
+
+                    if (locModalMapEl && typeof L !== "undefined") {
+                        if (!locState.modalMap) {
+                            locState.modalMap = L.map(locModalMapEl, { zoomControl: false }).setView([locState.lat, locState.lng], 15);
+                            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                                maxZoom: 19,
+                                attribution: "&copy; OpenStreetMap"
+                            }).addTo(locState.modalMap);
+                            locState.modalMarker = L.marker([locState.lat, locState.lng]).addTo(locState.modalMap);
+                        } else {
+                            locState.modalMarker.setLatLng([locState.lat, locState.lng]);
+                            locState.modalMap.setView([locState.lat, locState.lng], 15);
+                        }
+                        setTimeout(function () { locState.modalMap.invalidateSize(); }, 120);
+                    }
+                },
+                function (err) {
+                    locFetchBtn.disabled = false;
+                    locFetchBtn.innerHTML = '<i class="bi bi-crosshair me-1"></i> Allow &amp; Locate Me';
+                    if (err && err.code === 1) {
+                        showLocModalError("Location permission denied. Please enable location access in your browser settings.");
+                    } else if (err && err.code === 3) {
+                        showLocModalError("Location request timed out. Please try again.");
+                    } else {
+                        showLocModalError("Unable to determine your location right now.");
+                    }
+                },
+                { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+            );
+        });
+    }
+
+    if (locConfirmBtn) {
+        locConfirmBtn.addEventListener("click", function () {
+            if (locState.lat == null || locState.lng == null) return;
+            locConfirmBtn.disabled = true;
+
+            if (locState.mode === "current") {
+                socket.emit(
+                    "share_current_location",
+                    { conversation_id: convId, latitude: locState.lat, longitude: locState.lng },
+                    function (ack) {
+                        locConfirmBtn.disabled = false;
+                        if (!ack || !ack.ok) {
+                            showLocModalError((ack && ack.error) || "Could not share location.");
+                            return;
+                        }
+                        appendMessage(ack.message);
+                        if (locModal) locModal.hide();
+                    }
+                );
+                return;
+            }
+
+            var durRadio = document.querySelector('input[name="live_duration"]:checked');
+            var durationMinutes = durRadio ? parseInt(durRadio.value, 10) : 15;
+            socket.emit(
+                "start_live_location",
+                { conversation_id: convId, latitude: locState.lat, longitude: locState.lng, duration_minutes: durationMinutes },
+                function (ack) {
+                    locConfirmBtn.disabled = false;
+                    if (!ack || !ack.ok) {
+                        showLocModalError((ack && ack.error) || "Could not start live location.");
+                        return;
+                    }
+                    stopAllLocalWatches();
+                    appendMessage(ack.message);
+                    activeLiveState.msgId = ack.message.id;
+                    if (navigator.geolocation) {
+                        activeLiveState.watchId = navigator.geolocation.watchPosition(
+                            function (pos) {
+                                var now = Date.now();
+                                if (now - activeLiveState.lastSentAt < 3500) return;
+                                activeLiveState.lastSentAt = now;
+                                socket.emit("update_live_location", {
+                                    conversation_id: convId,
+                                    message_id: activeLiveState.msgId,
+                                    latitude: pos.coords.latitude,
+                                    longitude: pos.coords.longitude
+                                }, function (uAck) {
+                                    if (uAck && uAck.expired) {
+                                        markLocationCardEnded(activeLiveState.msgId);
+                                    }
+                                });
+                            },
+                            function () {},
+                            { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+                        );
+                        window._renteaseGeoWatchId = activeLiveState.watchId;
+                    }
+                    activeLiveState.expiryTimer = setTimeout(function () {
+                        if (activeLiveState.msgId) stopLiveLocation(activeLiveState.msgId);
+                    }, durationMinutes * 60 * 1000);
+                    if (locModal) locModal.hide();
+                }
+            );
+        });
+    }
+
+    window.addEventListener("beforeunload", stopAllLocalWatches);
 
     if (form && input) {
         var lastTypingSentAt = 0;

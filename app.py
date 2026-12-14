@@ -59,6 +59,12 @@ def run_safe_migrations():
                 conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE"))
                 conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMP"))
                 conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMP"))
+                conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS message_type VARCHAR(30) NOT NULL DEFAULT 'text'"))
+                conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION"))
+                conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION"))
+                conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS live_expires_at TIMESTAMP"))
+                conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS live_active BOOLEAN NOT NULL DEFAULT FALSE"))
+                conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS live_ended_at TIMESTAMP"))
                 conn.execute(text("UPDATE messages SET status = 'read' WHERE is_read = TRUE AND status = 'sent'"))
             if "reviews" in tables:
                 conn.execute(text("ALTER TABLE reviews ADD COLUMN IF NOT EXISTS booking_id INTEGER"))
@@ -206,6 +212,18 @@ def run_safe_migrations():
                 conn.execute(text("ALTER TABLE messages ADD COLUMN delivered_at DATETIME"))
             if "read_at" not in mcols:
                 conn.execute(text("ALTER TABLE messages ADD COLUMN read_at DATETIME"))
+            if "message_type" not in mcols:
+                conn.execute(text("ALTER TABLE messages ADD COLUMN message_type VARCHAR(30) NOT NULL DEFAULT 'text'"))
+            if "latitude" not in mcols:
+                conn.execute(text("ALTER TABLE messages ADD COLUMN latitude FLOAT"))
+            if "longitude" not in mcols:
+                conn.execute(text("ALTER TABLE messages ADD COLUMN longitude FLOAT"))
+            if "live_expires_at" not in mcols:
+                conn.execute(text("ALTER TABLE messages ADD COLUMN live_expires_at DATETIME"))
+            if "live_active" not in mcols:
+                conn.execute(text("ALTER TABLE messages ADD COLUMN live_active BOOLEAN NOT NULL DEFAULT 0"))
+            if "live_ended_at" not in mcols:
+                conn.execute(text("ALTER TABLE messages ADD COLUMN live_ended_at DATETIME"))
             conn.commit()
     finally:
         conn.close()

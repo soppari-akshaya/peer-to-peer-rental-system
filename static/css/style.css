@@ -1054,6 +1054,96 @@ body.auth-body {
     opacity: 0.65;
 }
 
+/* Attachment Popup Menu & Location Cards */
+.chat-attach-wrap {
+    position: relative;
+}
+
+.chat-attach-menu {
+    position: absolute;
+    bottom: 52px;
+    left: 0;
+    min-width: 220px;
+    background-color: var(--surface);
+    border-color: var(--border-color) !important;
+    padding: 6px;
+    z-index: 30;
+}
+
+.chat-attach-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    border-radius: 8px;
+    font-size: 0.86rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.chat-attach-menu-item:hover {
+    background-color: var(--chat-hover-bg);
+}
+
+.chat-location-card {
+    width: 250px;
+    max-width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: var(--surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+}
+
+.chat-location-map {
+    width: 100%;
+    height: 145px;
+    background-color: var(--surface-subtle);
+    position: relative;
+    z-index: 1;
+}
+
+.chat-location-info {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+}
+
+.chat-gmaps-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--primary);
+}
+
+.chat-gmaps-link:hover {
+    text-decoration: underline;
+}
+
+.chat-location-ended {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background-color: var(--surface-subtle);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+
+.chat-modal-map {
+    width: 100%;
+    height: 180px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background-color: var(--surface-subtle);
+}
+
 .chat-empty-circle {
     width: 68px;
     height: 68px;
@@ -1080,6 +1170,10 @@ body.auth-body {
 
     .chat-bubble {
         max-width: 85%;
+    }
+
+    .chat-location-card {
+        width: 220px;
     }
 
     .chat-composer {
@@ -1239,6 +1333,26 @@ body.auth-body {
     background-color: var(--surface-subtle) !important;
     color: var(--text-primary) !important;
     border-color: var(--border-color) !important;
+}
+
+[data-theme="dark"] .chat-attach-menu,
+[data-theme="dark"] .chat-location-card {
+    background-color: var(--surface) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-color) !important;
+}
+
+[data-theme="dark"] .chat-attach-menu-item {
+    color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .chat-attach-menu-item:hover {
+    background-color: var(--chat-hover-bg) !important;
+}
+
+[data-theme="dark"] .chat-location-ended,
+[data-theme="dark"] .chat-location-map {
+    background-color: var(--surface-subtle) !important;
 }
 
 [data-theme="dark"] .table {

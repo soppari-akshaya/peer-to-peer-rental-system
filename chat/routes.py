@@ -12,6 +12,7 @@ from chat.events import (
     _mark_conversation_messages_read,
     broadcast_new_message,
 )
+from extensions import socketio
 from items.models import Item
 from bookings.models import Booking
 from notifications.models import create_notification
@@ -209,11 +210,14 @@ def conversation(conv_id):
             return jsonify({"success": True, "message": payload})
         return redirect(url_for("chat.conversation", conv_id=conv_id))
 
-    # Opening the conversation marks all unread peer messages as read and emits live receipts
+    # Opening the conversation marks all unread peer messages as read and expires stale live shares
     _mark_conversation_messages_read(active_conv, current_user.id)
 
-    conv_rows = _build_conversation_rows(current_user.id)
     messages = active_conv.messages.all()
+    if any(m.expire_if_needed() for m in messages):
+        db.session.commit()
+
+    conv_rows = _build_conversation_rows(current_user.id)
     peer = active_conv.other_user(current_user.id)
 
     return render_template(
@@ -244,3 +248,28 @@ def download_attachment(msg_id):
         os.path.join(current_app.root_path, "static", "uploads", "chat"),
     )
     return send_from_directory(chat_dir, msg.attachment_path, download_name=msg.attachment_name or msg.attachment_path)
+
+
+@chat_bp.route("/<int:conv_id>/location/stop/<int:msg_id>", methods=["POST"])
+@login_required
+def stop_live_location_http(conv_id, msg_id):
+    active_conv = db.session.get(Conversation, conv_id)
+    if not active_conv or active_conv.is_demo or current_user.id not in (active_conv.renter_id, active_conv.owner_id):
+        return jsonify({"success": False, "error": "Unauthorized conversation."}), 403
+
+    msg = db.session.get(Message, msg_id)
+    if not msg or msg.conversation_id != active_conv.id or msg.sender_id != current_user.id or msg.message_type != "live_location":
+        return jsonify({"success": False, "error": "Unauthorized live location session."}), 403
+
+    msg.live_active = False
+    msg.live_ended_at = datetime.utcnow()
+    msg.latitude = None
+    msg.longitude = None
+    db.session.commit()
+
+    socketio.emit(
+        "live_location_stopped",
+        {"conversation_id": active_conv.id, "message_id": msg.id, "sender_id": current_user.id},
+        room=f"conv_{active_conv.id}",
+    )
+    return jsonify({"success": True, "message_id": msg.id})

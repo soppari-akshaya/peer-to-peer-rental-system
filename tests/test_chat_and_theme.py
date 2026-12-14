@@ -608,3 +608,140 @@ def test_message_date_grouping_and_booking_chat_entry_points(app_ctx):
     assert "<span>Yesterday</span>" in chat_html
     assert "<span>Today</span>" in chat_html
     assert "isNearBottom" in chat_html
+
+
+def test_current_and_live_location_sharing_and_privacy(app_ctx):
+    from datetime import datetime, timedelta
+
+    renter_http = app_ctx.test_client()
+    owner_http = app_ctx.test_client()
+    outsider_http = app_ctx.test_client()
+    _login(renter_http, "renter@example.com", "Password123!")
+    _login(owner_http, "owner@example.com", "Password123!")
+    _login(outsider_http, "outsider@example.com", "Password123!")
+
+    with app_ctx.app_context():
+        item_id = Item.query.first().id
+    renter_http.get(f"/chat/start/{item_id}")
+    with app_ctx.app_context():
+        conv = Conversation.query.filter_by(is_demo=False).first()
+        conv_id = conv.id
+
+    # Verify popup menu, Leaflet/OpenStreetMap, explicit confirmation modal, duration choices & theme styles
+    chat_html = renter_http.get(f"/chat/{conv_id}").data.decode("utf-8")
+    assert "Share Current Location" in chat_html
+    assert "Share Live Location" in chat_html
+    assert "15 minutes" in chat_html
+    assert "1 hour" in chat_html
+    assert "8 hours" in chat_html
+    assert "leaflet.css" in chat_html
+    assert "leaflet.js" in chat_html
+    assert "tile.openstreetmap.org" in chat_html
+    assert "Location permission denied." in chat_html
+    css_resp = renter_http.get("/static/css/style.css").data.decode("utf-8")
+    assert '[data-theme="dark"] .chat-attach-menu' in css_resp
+    assert ".chat-location-card" in css_resp
+
+    sio_renter = socketio.test_client(app_ctx, flask_test_client=renter_http)
+    sio_owner = socketio.test_client(app_ctx, flask_test_client=owner_http)
+    sio_outsider = socketio.test_client(app_ctx, flask_test_client=outsider_http)
+    sio_renter.emit("join_conversation", {"conversation_id": conv_id})
+    sio_owner.emit("join_conversation", {"conversation_id": conv_id})
+    sio_renter.get_received()
+    sio_owner.get_received()
+
+    # Invalid coordinates / unauthorized user rejected
+    assert sio_renter.emit("share_current_location", {"conversation_id": conv_id, "latitude": 120.0, "longitude": 78.3}, callback=True)["ok"] is False
+    assert sio_outsider.emit("share_current_location", {"conversation_id": conv_id, "latitude": 17.44, "longitude": 78.39}, callback=True)["ok"] is False
+
+    # 1. Renter shares Current Location -> Owner receives instant map card
+    ack_r_curr = sio_renter.emit("share_current_location", {"conversation_id": conv_id, "latitude": 17.4483, "longitude": 78.3915}, callback=True)
+    assert ack_r_curr["ok"] is True
+    assert ack_r_curr["message"]["message_type"] == "current_location"
+    owner_curr = [e for e in sio_owner.get_received() if e["name"] == "receive_message"]
+    assert len(owner_curr) == 1
+    assert owner_curr[0]["args"][0]["latitude"] == 17.4483
+    assert owner_curr[0]["args"][0]["longitude"] == 78.3915
+
+    # 2. Owner shares Current Location with Renter
+    sio_renter.get_received()
+    ack_o_curr = sio_owner.emit("share_current_location", {"conversation_id": conv_id, "latitude": 17.4401, "longitude": 78.3489}, callback=True)
+    assert ack_o_curr["ok"] is True
+    renter_curr = [e for e in sio_renter.get_received() if e["name"] == "receive_message"]
+    assert len(renter_curr) == 1
+    assert renter_curr[0]["args"][0]["latitude"] == 17.4401
+
+    # 3. Both participants render Current Location label + Google Maps link + Leaflet markers
+    for participant_client in (renter_http, owner_http):
+        p_html = participant_client.get(f"/chat/{conv_id}").data.decode("utf-8")
+        assert "Current Location" in p_html
+        assert "https://www.google.com/maps?q=17.4483,78.3915" in p_html
+        assert "https://www.google.com/maps?q=17.4401,78.3489" in p_html
+    assert outsider_http.get(f"/chat/{conv_id}").status_code == 403
+
+    # 4. Live Location sharing (15/60/480 min validation + real-time moving marker + no history bloat)
+    assert sio_renter.emit("start_live_location", {"conversation_id": conv_id, "latitude": 17.45, "longitude": 78.38, "duration_minutes": 999}, callback=True)["ok"] is False
+    ack_live = sio_renter.emit("start_live_location", {"conversation_id": conv_id, "latitude": 17.45, "longitude": 78.38, "duration_minutes": 15}, callback=True)
+    assert ack_live["ok"] is True
+    live_msg_id = ack_live["message"]["id"]
+    assert ack_live["message"]["live_active"] is True
+    sio_owner.get_received()
+
+    # Update live coordinates in real time -> Owner receives live_location_updated; DB overwrites single row
+    upd_ack = sio_renter.emit("update_live_location", {"conversation_id": conv_id, "message_id": live_msg_id, "latitude": 17.4555, "longitude": 78.3888}, callback=True)
+    assert upd_ack["ok"] is True
+    upd_events = [e for e in sio_owner.get_received() if e["name"] == "live_location_updated"]
+    assert len(upd_events) == 1
+    assert upd_events[0]["args"][0]["latitude"] == 17.4555
+    assert upd_events[0]["args"][0]["longitude"] == 78.3888
+    with app_ctx.app_context():
+        assert Message.query.filter_by(conversation_id=conv_id, message_type="live_location").count() == 1
+        live_db = db.session.get(Message, live_msg_id)
+        assert live_db.latitude == 17.4555
+
+    # Outsider & recipient cannot stop or update someone else's live share
+    assert sio_owner.emit("stop_live_location", {"conversation_id": conv_id, "message_id": live_msg_id}, callback=True)["ok"] is False
+    assert sio_outsider.emit("update_live_location", {"conversation_id": conv_id, "message_id": live_msg_id, "latitude": 17.0, "longitude": 78.0}, callback=True)["ok"] is False
+
+    # 5. Stop Sharing clears temporary coordinates & rejects further updates
+    stop_ack = sio_renter.emit("stop_live_location", {"conversation_id": conv_id, "message_id": live_msg_id}, callback=True)
+    assert stop_ack["ok"] is True
+    stop_events = [e for e in sio_owner.get_received() if e["name"] == "live_location_stopped"]
+    assert len(stop_events) == 1
+    assert sio_renter.emit("update_live_location", {"conversation_id": conv_id, "message_id": live_msg_id, "latitude": 17.46, "longitude": 78.39}, callback=True)["ok"] is False
+    with app_ctx.app_context():
+        stopped_msg = db.session.get(Message, live_msg_id)
+        assert stopped_msg.live_active is False
+        assert stopped_msg.latitude is None and stopped_msg.longitude is None
+    assert "Live Location Ended" in owner_http.get(f"/chat/{conv_id}").data.decode("utf-8")
+
+    # 6. Duration expiry automatically stops live sharing and deletes coordinates
+    ack_live2 = sio_renter.emit("start_live_location", {"conversation_id": conv_id, "latitude": 17.47, "longitude": 78.40, "duration_minutes": 60}, callback=True)
+    live2_id = ack_live2["message"]["id"]
+    with app_ctx.app_context():
+        m2 = db.session.get(Message, live2_id)
+        m2.live_expires_at = datetime.utcnow() - timedelta(seconds=5)
+        db.session.commit()
+    exp_ack = sio_renter.emit("update_live_location", {"conversation_id": conv_id, "message_id": live2_id, "latitude": 17.471, "longitude": 78.401}, callback=True)
+    assert exp_ack["ok"] is False and exp_ack.get("expired") is True
+    with app_ctx.app_context():
+        m2_after = db.session.get(Message, live2_id)
+        assert m2_after.live_active is False
+        assert m2_after.latitude is None and m2_after.longitude is None
+
+    # 7. Logout stops active live sharing and revokes access to shared locations
+    ack_live3 = sio_renter.emit("start_live_location", {"conversation_id": conv_id, "latitude": 17.48, "longitude": 78.41, "duration_minutes": 480}, callback=True)
+    live3_id = ack_live3["message"]["id"]
+    sio_owner.get_received()
+    renter_http.post("/auth/logout", follow_redirects=False)
+    assert sio_renter.is_connected() is False
+    logout_stop_events = [e for e in sio_owner.get_received() if e["name"] == "live_location_stopped"]
+    assert any(e["args"][0]["message_id"] == live3_id for e in logout_stop_events)
+    with app_ctx.app_context():
+        m3_after = db.session.get(Message, live3_id)
+        assert m3_after.live_active is False
+        assert m3_after.latitude is None and m3_after.longitude is None
+    assert "/auth/login" in renter_http.get(f"/chat/{conv_id}", follow_redirects=False).headers["Location"]
+
+    sio_owner.disconnect()
+    sio_outsider.disconnect()

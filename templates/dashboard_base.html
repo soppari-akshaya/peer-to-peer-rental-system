@@ -198,6 +198,12 @@
 
     document.querySelectorAll('form[action*="/auth/logout"]').forEach(function (form) {
         form.addEventListener("submit", function () {
+            if (window._renteaseGeoWatchId != null && navigator.geolocation) {
+                try {
+                    navigator.geolocation.clearWatch(window._renteaseGeoWatchId);
+                    window._renteaseGeoWatchId = null;
+                } catch (e) {}
+            }
             if (window._renteaseSocket) {
                 try {
                     window._renteaseSocket.io.opts.reconnection = false;

@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import math
 from flask import url_for
 from extensions import db
 from utils.helpers import format_datetime_ist, to_ist
@@ -49,6 +50,14 @@ class Message(db.Model):
     attachment_path = db.Column(db.String(255), nullable=True)
     attachment_name = db.Column(db.String(255), nullable=True)
 
+    # Location sharing fields ('text', 'attachment', 'current_location', 'live_location')
+    message_type = db.Column(db.String(30), default="text", nullable=False)
+    latitude = db.Column(db.Float, nullable=True)
+    longitude = db.Column(db.Float, nullable=True)
+    live_expires_at = db.Column(db.DateTime, nullable=True)
+    live_active = db.Column(db.Boolean, default=False, nullable=False)
+    live_ended_at = db.Column(db.DateTime, nullable=True)
+
     # Receipt lifecycle: 'sent', 'delivered', 'read'
     status = db.Column(db.String(20), default="sent", nullable=False)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
@@ -98,14 +107,45 @@ class Message(db.Model):
             return "Yesterday"
         return msg_date.strftime("%d %b %Y")
 
+    @property
+    def is_live_currently_active(self):
+        if self.message_type != "live_location" or not self.live_active or not self.live_expires_at:
+            return False
+        return self.live_expires_at > datetime.utcnow()
+
+    def expire_if_needed(self):
+        """Clear temporary live coordinates automatically once duration expires."""
+        if self.message_type == "live_location" and self.live_active and self.live_expires_at:
+            if self.live_expires_at <= datetime.utcnow():
+                self.live_active = False
+                self.live_ended_at = self.live_ended_at or self.live_expires_at
+                self.latitude = None
+                self.longitude = None
+                return True
+        return False
+
     def to_dict(self):
         attach_url = url_for("chat.download_attachment", msg_id=self.id) if self.attachment_path else None
+        is_live_now = self.is_live_currently_active
+        lat_val = self.latitude if (self.message_type == "current_location" or is_live_now) else None
+        lng_val = self.longitude if (self.message_type == "current_location" or is_live_now) else None
+        expires_iso = (self.live_expires_at.isoformat() + "Z") if (self.live_expires_at and self.message_type == "live_location") else None
+        remaining_sec = 0
+        if is_live_now and self.live_expires_at:
+            remaining_sec = max(0, int((self.live_expires_at - datetime.utcnow()).total_seconds()))
+
         return {
             "id": self.id,
             "conversation_id": self.conversation_id,
             "sender_id": self.sender_id,
             "sender_name": self.sender.username if self.sender else "User",
             "content": self.content or "",
+            "message_type": self.message_type or "text",
+            "latitude": lat_val,
+            "longitude": lng_val,
+            "live_active": bool(is_live_now),
+            "live_expires_at": expires_iso,
+            "remaining_seconds": remaining_sec,
             "attachment_path": self.attachment_path,
             "attachment_url": attach_url,
             "attachment_name": self.attachment_name,

@@ -1,5 +1,7 @@
 from datetime import datetime
+from flask import url_for
 from extensions import db
+from utils.helpers import format_datetime_ist, to_ist
 
 
 class Conversation(db.Model):
@@ -9,6 +11,7 @@ class Conversation(db.Model):
     renter_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     item_id = db.Column(db.Integer, db.ForeignKey("items.id"), nullable=True, index=True)
+    booking_id = db.Column(db.Integer, db.ForeignKey("bookings.id"), nullable=True, index=True)
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True)
@@ -16,13 +19,23 @@ class Conversation(db.Model):
     renter = db.relationship("User", foreign_keys=[renter_id], backref="conversations_as_renter")
     owner = db.relationship("User", foreign_keys=[owner_id], backref="conversations_as_owner")
     item = db.relationship("Item", backref="conversations")
-    messages = db.relationship("Message", backref="conversation", cascade="all, delete-orphan", lazy="dynamic", order_by="Message.created_at.asc()")
+    booking = db.relationship("Booking", backref="conversations")
+    messages = db.relationship(
+        "Message",
+        backref="conversation",
+        cascade="all, delete-orphan",
+        lazy="dynamic",
+        order_by="Message.created_at.asc(), Message.id.asc()",
+    )
+
+    def other_user(self, current_user_id):
+        return self.owner if current_user_id == self.renter_id else self.renter
 
     def unread_count_for(self, user_id):
         return self.messages.filter(Message.sender_id != user_id, Message.is_read.is_(False)).count()
 
     def last_message(self):
-        return self.messages.order_by(Message.created_at.desc()).first()
+        return self.messages.order_by(Message.created_at.desc(), Message.id.desc()).first()
 
 
 class Message(db.Model):
@@ -34,7 +47,51 @@ class Message(db.Model):
     content = db.Column(db.Text, nullable=True)
     attachment_path = db.Column(db.String(255), nullable=True)
     attachment_name = db.Column(db.String(255), nullable=True)
+
+    # Receipt lifecycle: 'sent', 'delivered', 'read'
+    status = db.Column(db.String(20), default="sent", nullable=False)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
+    delivered_at = db.Column(db.DateTime, nullable=True)
+    read_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
 
     sender = db.relationship("User", backref="messages_sent")
+
+    @property
+    def effective_status(self):
+        if self.is_read or self.status == "read":
+            return "read"
+        if self.status == "delivered" or self.delivered_at is not None:
+            return "delivered"
+        return "sent"
+
+    @property
+    def is_image_attachment(self):
+        if not self.attachment_path:
+            return False
+        ext = self.attachment_path.rsplit(".", 1)[-1].lower()
+        return ext in {"png", "jpg", "jpeg", "webp"}
+
+    @property
+    def time_label_ist(self):
+        if not self.created_at:
+            return ""
+        return to_ist(self.created_at).strftime("%I:%M %p")
+
+    def to_dict(self):
+        attach_url = url_for("chat.download_attachment", msg_id=self.id) if self.attachment_path else None
+        return {
+            "id": self.id,
+            "conversation_id": self.conversation_id,
+            "sender_id": self.sender_id,
+            "sender_name": self.sender.username if self.sender else "User",
+            "content": self.content or "",
+            "attachment_path": self.attachment_path,
+            "attachment_url": attach_url,
+            "attachment_name": self.attachment_name,
+            "is_image_attachment": self.is_image_attachment,
+            "status": self.effective_status,
+            "is_read": bool(self.is_read),
+            "created_at": format_datetime_ist(self.created_at),
+            "time_label": self.time_label_ist,
+        }

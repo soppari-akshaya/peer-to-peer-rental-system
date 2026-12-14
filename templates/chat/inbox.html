@@ -1,115 +1,208 @@
 {% extends "dashboard_base.html" %}
-
 {% block title %}Messages | RentEase{% endblock %}
-{% block page_title %}Messages &amp; Chat{% endblock %}
 
 {% block content %}
-<div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden" style="min-height: 540px;">
-    <div class="row g-0 h-100" style="min-height: 540px;">
-        <!-- Conversations List -->
-        <div class="col-md-4 border-end bg-light-subtle">
-            <div class="p-3 border-bottom bg-white">
-                <h6 class="fw-bold mb-0"><i class="bi bi-chat-dots text-primary me-2"></i>Conversations</h6>
+<div class="chat-shell card border-0 shadow-sm overflow-hidden {% if mobile_view == 'chat' %}mobile-mode-chat{% else %}mobile-mode-list{% endif %}" id="chat-shell">
+    <div class="row g-0 chat-shell-row">
+        <!-- Left Sidebar: Conversation List -->
+        <div class="col-md-5 col-lg-4 chat-sidebar border-end d-flex flex-column">
+            <div class="chat-sidebar-header p-3 border-bottom">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-chat-dots-fill text-primary"></i>
+                        <span>Chats</span>
+                    </h6>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill" id="total-convs-badge">{{ conv_rows|length }}</span>
+                </div>
+                <div class="input-group input-group-sm chat-search-group">
+                    <span class="input-group-text border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0" id="chat-search-input"
+                           placeholder="Search chats, items, users..." aria-label="Search conversations">
+                </div>
             </div>
-            <div class="list-group list-group-flush">
-                {% for conv in conversations %}
-                    {% set other = conv.owner if current_user.id == conv.renter_id else conv.renter %}
-                    {% set unread = conv.unread_count_for(current_user.id) %}
-                    {% set last_msg = conv.last_message() %}
-                    <a href="{{ url_for('chat.conversation', conv_id=conv.id) }}"
-                       class="list-group-item list-group-item-action p-3 {% if active_conv and active_conv.id == conv.id %}bg-primary-subtle{% endif %}">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="fw-bold text-dark small">{{ other.username }}</span>
-                            {% if unread > 0 %}
-                                <span class="badge bg-primary rounded-pill">{{ unread }}</span>
-                            {% endif %}
+
+            <div class="chat-list-scroll flex-grow-1 overflow-auto" id="conversation-list">
+                {% for row in conv_rows %}
+                {% set conv = row.conv %}
+                {% set other = row.other %}
+                {% set last_msg = row.last_msg %}
+                {% set is_active = active_conv and conv.id == active_conv.id %}
+                <a href="{{ url_for('chat.conversation', conv_id=conv.id) }}"
+                   class="chat-list-item d-flex align-items-start gap-2 text-decoration-none {% if is_active %}active{% endif %}"
+                   data-conv-id="{{ conv.id }}"
+                   data-other-id="{{ other.id }}"
+                   data-search="{{ (other.full_name ~ ' ' ~ (conv.item.title if conv.item else '') ~ ' ' ~ (last_msg.content if last_msg and last_msg.content else ''))|lower }}">
+                    <div class="chat-avatar-wrap position-relative flex-shrink-0">
+                        <img src="{{ other.profile_image_url }}" class="rounded-circle object-fit-cover" width="44" height="44" alt="{{ other.full_name }}">
+                        <span class="presence-dot {% if row.online %}is-online{% endif %}" data-presence-user="{{ other.id }}" title="{{ 'Online' if row.online else 'Offline' }}"></span>
+                    </div>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="d-flex justify-content-between align-items-center gap-1">
+                            <span class="fw-semibold text-truncate chat-peer-name">{{ other.full_name }}</span>
+                            <small class="text-muted flex-shrink-0 chat-list-time" data-conv-time="{{ conv.id }}">{{ last_msg.time_label_ist if last_msg else '' }}</small>
                         </div>
                         {% if conv.item %}
-                            <div class="text-primary small fw-semibold text-truncate mb-1" style="font-size: 0.75rem;">
-                                <i class="bi bi-box-seam me-1"></i>{{ conv.item.title }}
-                            </div>
-                        {% endif %}
-                        <div class="text-muted text-truncate small" style="font-size: 0.78rem;">
-                            {{ last_msg.content if last_msg and last_msg.content else ('Attachment' if last_msg and last_msg.attachment_name else 'Start chatting...') }}
+                        <div class="text-primary small text-truncate chat-item-label">
+                            <i class="bi bi-box-seam me-1"></i>{{ conv.item.title }}
+                            {% if conv.booking_id %}<span class="text-muted">&middot; #BK-{{ conv.booking_id }}</span>{% endif %}
                         </div>
-                    </a>
-                {% else %}
-                    <div class="p-4 text-center text-muted small">
-                        <i class="bi bi-chat-square-text fs-2 opacity-50 d-block mb-2"></i>
-                        No conversations yet. Visit any rental listing and click "Message Owner".
+                        {% endif %}
+                        <div class="d-flex justify-content-between align-items-center gap-2 mt-1">
+                            <span class="small text-muted text-truncate chat-list-preview" data-conv-preview="{{ conv.id }}">
+                                {% if last_msg %}
+                                    {% if last_msg.sender_id == current_user.id %}You: {% endif %}
+                                    {% if last_msg.content %}
+                                        {{ last_msg.content|truncate(42) }}
+                                    {% elif last_msg.attachment_path %}
+                                        Attachment
+                                    {% endif %}
+                                {% else %}
+                                    Start conversation
+                                {% endif %}
+                            </span>
+                            <span class="badge bg-primary rounded-pill chat-unread-badge {% if row.unread == 0 %}d-none{% endif %}" data-conv-unread="{{ conv.id }}">{{ row.unread }}</span>
+                        </div>
                     </div>
+                </a>
+                {% else %}
+                <div class="p-4 text-center text-muted small">
+                    <i class="bi bi-chat-square-text fs-2 d-block mb-2 opacity-50"></i>
+                    No conversations yet. Open any rental item or booking and click <strong>Chat with Owner</strong>.
+                </div>
                 {% endfor %}
             </div>
         </div>
 
-        <!-- Active Chat Thread -->
-        <div class="col-md-8 d-flex flex-column">
-            {% if active_conv %}
-                {% set peer = active_conv.owner if current_user.id == active_conv.renter_id else active_conv.renter %}
-                <div class="p-3 border-bottom bg-white d-flex justify-content-between align-items-center">
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold" style="width: 38px; height: 38px;">
-                            {{ peer.username[0]|upper }}
+        <!-- Right Pane: Active Conversation -->
+        <div class="col-md-7 col-lg-8 chat-main d-flex flex-column">
+            {% if active_conv and peer %}
+            <!-- Chat Header -->
+            <div class="chat-main-header p-3 border-bottom d-flex justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <a href="{{ url_for('chat.inbox', list=1) }}" class="btn btn-sm btn-outline-secondary d-md-none flex-shrink-0" title="Back to conversations">
+                        <i class="bi bi-arrow-left"></i>
+                    </a>
+                    <div class="chat-avatar-wrap position-relative flex-shrink-0">
+                        <img src="{{ peer.profile_image_url }}" class="rounded-circle object-fit-cover" width="42" height="42" alt="{{ peer.full_name }}">
+                        <span class="presence-dot {% if peer_online %}is-online{% endif %}" data-presence-user="{{ peer.id }}"></span>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2">
+                            <h6 class="fw-bold mb-0 text-truncate">{{ peer.full_name }}</h6>
+                            <span class="badge bg-light text-muted border text-capitalize small">{{ peer.role }}</span>
                         </div>
-                        <div>
-                            <div class="fw-bold text-dark small">{{ peer.username }} <span class="badge bg-light text-secondary border ms-1">{{ peer.role|capitalize }}</span></div>
-                            {% if active_conv.item %}
-                                <a href="{{ url_for('items.details', item_id=active_conv.item.id) }}" class="text-primary text-decoration-none" style="font-size: 0.76rem;">
-                                    Re: {{ active_conv.item.title }}
+                        <div class="small chat-status-line">
+                            <span id="typing-indicator" class="text-success fw-semibold d-none">Typing...</span>
+                            <span id="peer-status-text" class="{% if peer_online %}text-success fw-medium{% else %}text-muted{% endif %}">{{ peer_status_text }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    {% if active_conv.booking_id %}
+                        <a href="{{ url_for('bookings.detail', booking_id=active_conv.booking_id) }}" class="btn btn-sm btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-1">
+                            <i class="bi bi-receipt"></i>
+                            <span>#BK-{{ active_conv.booking_id }}</span>
+                        </a>
+                    {% endif %}
+                    {% if active_conv.item %}
+                        <a href="{{ url_for('items.details', item_id=active_conv.item_id) }}" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-box-seam"></i>
+                            <span class="d-none d-lg-inline">View Item</span>
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Connection Status Banner -->
+            <div id="socket-status-banner" class="alert alert-warning py-1 px-3 mb-0 rounded-0 small d-none">
+                <i class="bi bi-wifi-off me-1"></i> Reconnecting to real-time chat...
+            </div>
+
+            <!-- Messages History Feed -->
+            <div id="chat-messages-box" class="chat-messages-feed flex-grow-1 overflow-auto p-3 p-md-4 d-flex flex-column gap-2">
+                {% if active_conv.item %}
+                <div class="chat-context-pill align-self-center text-center small mb-2 px-3 py-1 rounded-pill border">
+                    Discussing <strong class="text-primary">{{ active_conv.item.title }}</strong>
+                    {% if active_conv.booking_id %} &middot; Booking #BK-{{ active_conv.booking_id }}{% endif %}
+                </div>
+                {% endif %}
+
+                {% for msg in messages %}
+                {% set is_mine = msg.sender_id == current_user.id %}
+                {% set msg_status = msg.effective_status %}
+                <div class="d-flex {% if is_mine %}justify-content-end{% else %}justify-content-start{% endif %}" data-message-id="{{ msg.id }}">
+                    <div class="chat-bubble {% if is_mine %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}">
+                        {% if msg.attachment_path %}
+                            {% if msg.is_image_attachment %}
+                                <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="d-block mb-1">
+                                    <img src="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" alt="{{ msg.attachment_name or 'Image attachment' }}" class="chat-attachment-img rounded-2">
                                 </a>
+                            {% else %}
+                                <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="chat-attachment-file d-inline-flex align-items-center gap-1 mb-1">
+                                    <i class="bi bi-file-earmark-arrow-down"></i>
+                                    <span>{{ msg.attachment_name or 'Download Attachment' }}</span>
+                                </a>
+                            {% endif %}
+                        {% endif %}
+                        {% if msg.content %}
+                            <div class="chat-bubble-text">{{ msg.content }}</div>
+                        {% endif %}
+                        <div class="chat-bubble-meta d-flex align-items-center justify-content-end gap-1 mt-1">
+                            <span>{{ msg.time_label_ist }}</span>
+                            {% if is_mine %}
+                            <span class="chat-receipt {% if msg_status == 'read' %}is-read{% endif %}" data-status="{{ msg_status }}" title="{{ msg_status|capitalize }}">
+                                {% if msg_status == 'sent' %}
+                                    <i class="bi bi-check2"></i>
+                                {% else %}
+                                    <i class="bi bi-check2-all"></i>
+                                {% endif %}
+                            </span>
                             {% endif %}
                         </div>
                     </div>
-                    <span id="typing-indicator" class="small text-muted fst-italic" style="display: none;">typing...</span>
                 </div>
+                {% else %}
+                <div id="chat-empty-placeholder" class="text-center text-muted my-auto py-4 small">
+                    <i class="bi bi-chat-heart fs-2 d-block mb-2 opacity-50"></i>
+                    No messages yet. Say hello to start the conversation!
+                </div>
+                {% endfor %}
+            </div>
 
-                <!-- Messages Feed -->
-                <div id="chat-messages-box" class="p-3 flex-grow-1 overflow-auto bg-light" style="max-height: 400px;">
-                    {% for m in messages %}
-                        <div class="mb-3 d-flex flex-column {% if m.sender_id == current_user.id %}align-items-end{% else %}align-items-start{% endif %}">
-                            <div class="chat-bubble {% if m.sender_id == current_user.id %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}">
-                                {% if m.content %}
-                                    <div>{{ m.content }}</div>
-                                {% endif %}
-                                {% if m.attachment_path %}
-                                    <div class="mt-2">
-                                        <a href="{{ url_for('static', filename='uploads/chat/' + m.attachment_path) }}" target="_blank"
-                                           class="badge {% if m.sender_id == current_user.id %}bg-white text-primary{% else %}bg-primary text-white{% endif %} text-decoration-none p-2">
-                                            <i class="bi bi-paperclip me-1"></i> {{ m.attachment_name }}
-                                        </a>
-                                    </div>
-                                {% endif %}
-                            </div>
-                            <span class="text-muted mt-1" style="font-size: 0.68rem;">{{ m.created_at|datetime_ist }}</span>
-                        </div>
-                    {% else %}
-                        <div class="text-center text-muted small py-5">Send a message to start the conversation!</div>
-                    {% endfor %}
+            <!-- Selected Attachment Preview Strip -->
+            <div id="attachment-preview-bar" class="px-3 py-2 border-top d-none align-items-center justify-content-between small chat-attachment-bar">
+                <div class="d-flex align-items-center gap-2 text-truncate">
+                    <i class="bi bi-paperclip text-primary"></i>
+                    <span id="attachment-file-name" class="fw-medium text-truncate"></span>
+                    <span id="attachment-file-size" class="text-muted"></span>
                 </div>
+                <button type="button" class="btn btn-sm btn-link text-danger p-0 text-decoration-none" id="clear-attachment-btn">Remove</button>
+            </div>
 
-                <!-- Message Input Form -->
-                <div class="p-3 border-top bg-white">
-                    <form method="POST" action="{{ url_for('chat.conversation', conv_id=active_conv.id) }}" enctype="multipart/form-data" id="chat-form" class="d-flex gap-2 align-items-center">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <label class="btn btn-light border btn-sm mb-0" title="Attach file (PNG, JPG, PDF, TXT)">
-                            <i class="bi bi-paperclip"></i>
-                            <input type="file" name="attachment" id="chat-attachment" style="display: none;">
-                        </label>
-                        <input type="text" name="content" id="chat-input" class="form-control form-control-sm" placeholder="Type your message..." autocomplete="off">
-                        <button type="submit" class="btn btn-primary btn-sm px-3 fw-semibold" style="background-color: #2563EB; border: none;">
-                            <i class="bi bi-send"></i>
-                        </button>
-                    </form>
-                    <small id="attachment-label" class="text-primary small d-block mt-1" style="display: none;"></small>
-                </div>
+            <!-- Message Composer -->
+            <div class="chat-composer p-2 p-md-3 border-top">
+                <div id="chat-error-alert" class="alert alert-danger py-1 px-2 mb-2 small d-none"></div>
+                <form id="chat-form" action="{{ url_for('chat.conversation', conv_id=active_conv.id) }}" method="POST" enctype="multipart/form-data" class="d-flex align-items-end gap-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label class="btn btn-outline-secondary chat-attach-btn flex-shrink-0" title="Attach image, PDF, or TXT (max 5 MB)">
+                        <i class="bi bi-paperclip"></i>
+                        <input type="file" id="chat-file-input" name="attachment" class="d-none" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt">
+                    </label>
+                    <textarea id="chat-input" name="content" class="form-control chat-textarea" rows="1" maxlength="2000"
+                              placeholder="Type a message (Enter to send, Shift+Enter for new line)..." autocomplete="off"></textarea>
+                    <button type="submit" id="chat-send-btn" class="btn btn-primary px-3 flex-shrink-0" title="Send message">
+                        <i class="bi bi-send-fill"></i>
+                    </button>
+                </form>
+            </div>
             {% else %}
-                <div class="d-flex align-items-center justify-content-center h-100 p-5 text-center text-muted">
-                    <div>
-                        <i class="bi bi-chat-dots fs-1 opacity-50"></i>
-                        <h6 class="fw-bold mt-2">Select a conversation</h6>
-                        <p class="small mb-0">Choose a thread from the left to view messages.</p>
-                    </div>
+            <div class="m-auto text-center text-muted p-4">
+                <div class="chat-empty-circle mx-auto mb-3">
+                    <i class="bi bi-chat-dots fs-2 text-primary"></i>
                 </div>
+                <h6 class="fw-bold mb-1">RentEase Real-Time Chat</h6>
+                <p class="small mb-0">Select a conversation on the left to chat directly with renters or item owners.</p>
+            </div>
             {% endif %}
         </div>
     </div>
@@ -117,97 +210,398 @@
 {% endblock %}
 
 {% block scripts %}
-{% if active_conv %}
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script>
 <script>
-document.addEventListener("DOMContentLoaded", () => {
-    const convId = {{ active_conv.id }};
-    const currentUserId = {{ current_user.id }};
-    const msgBox = document.getElementById("chat-messages-box");
-    const chatForm = document.getElementById("chat-form");
-    const chatInput = document.getElementById("chat-input");
-    const attachInput = document.getElementById("chat-attachment");
-    const attachLabel = document.getElementById("attachment-label");
-    const typingEl = document.getElementById("typing-indicator");
+document.addEventListener("DOMContentLoaded", function () {
+    var searchInput = document.getElementById("chat-search-input");
+    if (searchInput) {
+        searchInput.addEventListener("input", function () {
+            var q = searchInput.value.trim().toLowerCase();
+            document.querySelectorAll("#conversation-list .chat-list-item").forEach(function (item) {
+                var hay = item.getAttribute("data-search") || "";
+                item.classList.toggle("d-none", Boolean(q && !hay.includes(q)));
+            });
+        });
+    }
 
-    if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+    var box = document.getElementById("chat-messages-box");
+    var form = document.getElementById("chat-form");
+    var input = document.getElementById("chat-input");
+    var fileInput = document.getElementById("chat-file-input");
+    var sendBtn = document.getElementById("chat-send-btn");
+    var typingEl = document.getElementById("typing-indicator");
+    var peerStatusEl = document.getElementById("peer-status-text");
+    var errorAlert = document.getElementById("chat-error-alert");
+    var previewBar = document.getElementById("attachment-preview-bar");
+    var previewName = document.getElementById("attachment-file-name");
+    var previewSize = document.getElementById("attachment-file-size");
+    var clearAttachBtn = document.getElementById("clear-attachment-btn");
+    var statusBanner = document.getElementById("socket-status-banner");
+    var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
 
-    if (attachInput) {
-        attachInput.addEventListener("change", () => {
-            if (attachInput.files.length > 0) {
-                attachLabel.textContent = "Attached: " + attachInput.files[0].name;
-                attachLabel.style.display = "block";
+    var currentUserId = {{ current_user.id }};
+    var convId = {{ active_conv.id if active_conv else 'null' }};
+    var peerId = {{ peer.id if peer else 'null' }};
+    var renderedMessageIds = new Set();
+
+    document.querySelectorAll("[data-message-id]").forEach(function (el) {
+        var idNum = parseInt(el.getAttribute("data-message-id"), 10);
+        if (!isNaN(idNum)) renderedMessageIds.add(idNum);
+    });
+
+    function scrollToBottom() {
+        if (box) box.scrollTop = box.scrollHeight;
+    }
+    scrollToBottom();
+
+    function showError(msg) {
+        if (!errorAlert) return;
+        errorAlert.textContent = msg;
+        errorAlert.classList.remove("d-none");
+    }
+
+    function clearError() {
+        if (!errorAlert) return;
+        errorAlert.textContent = "";
+        errorAlert.classList.add("d-none");
+    }
+
+    function autoGrowTextarea() {
+        if (!input) return;
+        input.style.height = "auto";
+        input.style.height = Math.min(input.scrollHeight, 120) + "px";
+    }
+
+    if (input) {
+        input.addEventListener("input", autoGrowTextarea);
+    }
+
+    function updateAttachmentPreview() {
+        if (!fileInput || !previewBar) return;
+        if (fileInput.files && fileInput.files.length > 0) {
+            var f = fileInput.files[0];
+            if (f.size > 5 * 1024 * 1024) {
+                showError("Attachment exceeds 5 MB maximum file size.");
+                fileInput.value = "";
+                previewBar.classList.add("d-none");
+                previewBar.classList.remove("d-flex");
+                return;
+            }
+            clearError();
+            previewName.textContent = f.name;
+            previewSize.textContent = "(" + (f.size < 1024 ? f.size + " B" : (f.size / 1024).toFixed(1) + " KB") + ")";
+            previewBar.classList.remove("d-none");
+            previewBar.classList.add("d-flex");
+        } else {
+            previewBar.classList.add("d-none");
+            previewBar.classList.remove("d-flex");
+        }
+    }
+
+    if (fileInput) {
+        fileInput.addEventListener("change", updateAttachmentPreview);
+    }
+    if (clearAttachBtn && fileInput) {
+        clearAttachBtn.addEventListener("click", function () {
+            fileInput.value = "";
+            updateAttachmentPreview();
+        });
+    }
+
+    function setReceiptVisual(receiptSpan, status) {
+        if (!receiptSpan) return;
+        var normalized = status || "sent";
+        receiptSpan.setAttribute("data-status", normalized);
+        receiptSpan.setAttribute("title", normalized.charAt(0).toUpperCase() + normalized.slice(1));
+        receiptSpan.classList.toggle("is-read", normalized === "read");
+        receiptSpan.innerHTML = normalized === "sent"
+            ? '<i class="bi bi-check2"></i>'
+            : '<i class="bi bi-check2-all"></i>';
+    }
+
+    function appendMessage(data) {
+        if (!box || !data || !data.id) return;
+        var msgId = parseInt(data.id, 10);
+        if (renderedMessageIds.has(msgId)) return;
+        renderedMessageIds.add(msgId);
+
+        var placeholder = document.getElementById("chat-empty-placeholder");
+        if (placeholder) placeholder.remove();
+
+        var isMine = Number(data.sender_id) === Number(currentUserId);
+        var row = document.createElement("div");
+        row.className = "d-flex " + (isMine ? "justify-content-end" : "justify-content-start");
+        row.setAttribute("data-message-id", String(msgId));
+
+        var bubble = document.createElement("div");
+        bubble.className = "chat-bubble " + (isMine ? "chat-bubble-sent" : "chat-bubble-received");
+
+        if (data.attachment_url) {
+            var link = document.createElement("a");
+            link.href = data.attachment_url;
+            link.target = "_blank";
+            link.rel = "noopener";
+            if (data.is_image_attachment) {
+                link.className = "d-block mb-1";
+                var img = document.createElement("img");
+                img.src = data.attachment_url;
+                img.alt = data.attachment_name || "Attachment";
+                img.className = "chat-attachment-img rounded-2";
+                link.appendChild(img);
+            } else {
+                link.className = "chat-attachment-file d-inline-flex align-items-center gap-1 mb-1";
+                var icon = document.createElement("i");
+                icon.className = "bi bi-file-earmark-arrow-down";
+                var label = document.createElement("span");
+                label.textContent = data.attachment_name || "Download Attachment";
+                link.appendChild(icon);
+                link.appendChild(label);
+            }
+            bubble.appendChild(link);
+        }
+
+        if (data.content) {
+            var textDiv = document.createElement("div");
+            textDiv.className = "chat-bubble-text";
+            textDiv.textContent = data.content;
+            bubble.appendChild(textDiv);
+        }
+
+        var meta = document.createElement("div");
+        meta.className = "chat-bubble-meta d-flex align-items-center justify-content-end gap-1 mt-1";
+        var timeSpan = document.createElement("span");
+        timeSpan.textContent = data.time_label || "";
+        meta.appendChild(timeSpan);
+
+        if (isMine) {
+            var receipt = document.createElement("span");
+            receipt.className = "chat-receipt";
+            setReceiptVisual(receipt, data.status || "sent");
+            meta.appendChild(receipt);
+        }
+
+        bubble.appendChild(meta);
+        row.appendChild(bubble);
+        box.appendChild(row);
+        scrollToBottom();
+    }
+
+    function updateConversationRow(payload) {
+        if (!payload || !payload.conversation_id) return;
+        var previewEl = document.querySelector('[data-conv-preview="' + payload.conversation_id + '"]');
+        var timeEl = document.querySelector('[data-conv-time="' + payload.conversation_id + '"]');
+        var unreadEl = document.querySelector('[data-conv-unread="' + payload.conversation_id + '"]');
+        var rowEl = document.querySelector('.chat-list-item[data-conv-id="' + payload.conversation_id + '"]');
+        var listEl = document.getElementById("conversation-list");
+
+        if (previewEl) {
+            var prefix = Number(payload.sender_id) === Number(currentUserId) ? "You: " : "";
+            var summary = payload.preview || payload.last_message || "New message";
+            previewEl.textContent = prefix + (summary.length > 42 ? summary.slice(0, 39) + "..." : summary);
+        }
+        if (timeEl && payload.time_label) {
+            timeEl.textContent = payload.time_label;
+        }
+        if (unreadEl && typeof payload.unread_count !== "undefined") {
+            var count = Number(payload.unread_count || 0);
+            if (Number(payload.conversation_id) === Number(convId)) count = 0;
+            unreadEl.textContent = String(count);
+            unreadEl.classList.toggle("d-none", count <= 0);
+        }
+        if (rowEl && listEl && listEl.firstElementChild !== rowEl) {
+            listEl.prepend(rowEl);
+        }
+    }
+
+    var socket = io({
+        transports: ["websocket", "polling"],
+        reconnection: true,
+        reconnectionAttempts: 20,
+        reconnectionDelay: 1000
+    });
+
+    socket.on("connect", function () {
+        if (statusBanner) statusBanner.classList.add("d-none");
+        if (convId) {
+            socket.emit("join_conversation", { conversation_id: convId });
+            socket.emit("mark_messages_read", { conversation_id: convId });
+        }
+    });
+
+    socket.on("disconnect", function () {
+        if (statusBanner && convId) statusBanner.classList.remove("d-none");
+    });
+
+    socket.on("user_status_changed", function (data) {
+        if (!data || !data.user_id) return;
+        document.querySelectorAll('[data-presence-user="' + data.user_id + '"]').forEach(function (dot) {
+            dot.classList.toggle("is-online", Boolean(data.online));
+            dot.setAttribute("title", data.online ? "Online" : "Offline");
+        });
+        if (peerId && Number(data.user_id) === Number(peerId) && peerStatusEl) {
+            peerStatusEl.textContent = data.status_text || (data.online ? "Online" : "Offline");
+            peerStatusEl.className = data.online ? "text-success fw-medium" : "text-muted";
+        }
+    });
+
+    socket.on("receive_message", function (data) {
+        if (!data) return;
+        if (convId && Number(data.conversation_id) === Number(convId)) {
+            appendMessage(data);
+            if (Number(data.sender_id) !== Number(currentUserId)) {
+                if (typingEl) typingEl.classList.add("d-none");
+                if (peerStatusEl) peerStatusEl.classList.remove("d-none");
+                socket.emit("mark_messages_read", { conversation_id: convId });
+            }
+        }
+    });
+
+    socket.on("conversation_updated", function (payload) {
+        updateConversationRow(payload);
+    });
+
+    function applyStatusUpdate(payload, forcedStatus) {
+        if (!payload || !convId || Number(payload.conversation_id) !== Number(convId)) return;
+        var nextStatus = forcedStatus || payload.status || "delivered";
+        var ids = Array.isArray(payload.message_ids) ? payload.message_ids : [];
+        ids.forEach(function (mid) {
+            var msgEl = document.querySelector('[data-message-id="' + mid + '"]');
+            if (!msgEl) return;
+            var receipt = msgEl.querySelector(".chat-receipt");
+            if (!receipt) return;
+            var cur = receipt.getAttribute("data-status") || "sent";
+            if (nextStatus === "read" || (nextStatus === "delivered" && cur === "sent")) {
+                setReceiptVisual(receipt, nextStatus);
             }
         });
     }
 
-    if (typeof io !== "undefined") {
-        const socket = io();
-        socket.on("connect", () => {
-            socket.emit("join_conversation", { conversation_id: convId });
-        });
+    socket.on("message_status_updated", function (payload) {
+        applyStatusUpdate(payload);
+    });
 
-        socket.on("user_typing", () => {
-            if (typingEl) {
-                typingEl.style.display = "inline";
-                clearTimeout(window._typingTimer);
-                window._typingTimer = setTimeout(() => { typingEl.style.display = "none"; }, 1800);
+    socket.on("messages_read", function (payload) {
+        applyStatusUpdate(payload, "read");
+    });
+
+    var remoteTypingClearTimer = null;
+    socket.on("user_typing", function (data) {
+        if (!data || !convId || Number(data.conversation_id) !== Number(convId)) return;
+        if (Number(data.user_id) === Number(currentUserId)) return;
+        if (typingEl && peerStatusEl) {
+            typingEl.classList.remove("d-none");
+            peerStatusEl.classList.add("d-none");
+            clearTimeout(remoteTypingClearTimer);
+            remoteTypingClearTimer = setTimeout(function () {
+                typingEl.classList.add("d-none");
+                peerStatusEl.classList.remove("d-none");
+            }, 3500);
+        }
+    });
+
+    socket.on("user_stop_typing", function (data) {
+        if (!data || !convId || Number(data.conversation_id) !== Number(convId)) return;
+        if (Number(data.user_id) === Number(currentUserId)) return;
+        if (typingEl && peerStatusEl) {
+            clearTimeout(remoteTypingClearTimer);
+            typingEl.classList.add("d-none");
+            peerStatusEl.classList.remove("d-none");
+        }
+    });
+
+    if (form && input && convId) {
+        var lastTypingSentAt = 0;
+        var stopTypingTimer = null;
+
+        function emitStopTyping() {
+            clearTimeout(stopTypingTimer);
+            stopTypingTimer = null;
+            if (socket && socket.connected) {
+                socket.emit("stop_typing", { conversation_id: convId });
             }
-        });
+        }
 
-        socket.on("receive_message", (data) => {
-            if (data.conversation_id !== convId) return;
-            const isMine = data.sender_id === currentUserId;
-            const wrapper = document.createElement("div");
-            wrapper.className = `mb-3 d-flex flex-column ${isMine ? 'align-items-end' : 'align-items-start'}`;
-
-            const bubble = document.createElement("div");
-            bubble.className = `chat-bubble ${isMine ? 'chat-bubble-sent' : 'chat-bubble-received'}`;
-            if (data.content) {
-                const txt = document.createElement("div");
-                txt.textContent = data.content;
-                bubble.appendChild(txt);
+        input.addEventListener("input", function () {
+            var hasText = input.value.trim().length > 0;
+            if (!hasText) {
+                emitStopTyping();
+                return;
             }
-            if (data.attachment_path) {
-                const link = document.createElement("a");
-                link.href = `/static/uploads/chat/${data.attachment_path}`;
-                link.target = "_blank";
-                link.className = `badge ${isMine ? 'bg-white text-primary' : 'bg-primary text-white'} text-decoration-none p-2 mt-2`;
-                link.textContent = data.attachment_name;
-                bubble.appendChild(link);
-            }
-            const ts = document.createElement("span");
-            ts.className = "text-muted mt-1";
-            ts.style.fontSize = "0.68rem";
-            ts.textContent = data.created_at;
-
-            wrapper.appendChild(bubble);
-            wrapper.appendChild(ts);
-            msgBox.appendChild(wrapper);
-            msgBox.scrollTop = msgBox.scrollHeight;
-        });
-
-        if (chatInput) {
-            chatInput.addEventListener("input", () => {
+            var now = Date.now();
+            if (now - lastTypingSentAt > 1200 && socket.connected) {
                 socket.emit("typing", { conversation_id: convId });
-            });
-        }
+                lastTypingSentAt = now;
+            }
+            clearTimeout(stopTypingTimer);
+            stopTypingTimer = setTimeout(emitStopTyping, 1800);
+        });
 
-        if (chatForm) {
-            chatForm.addEventListener("submit", (e) => {
-                if (attachInput && attachInput.files.length > 0) {
-                    return; // submit via normal multipart POST for files
+        input.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                form.requestSubmit();
+            }
+        });
+
+        form.addEventListener("submit", function (e) {
+            e.preventDefault();
+            clearError();
+
+            var text = input.value.trim();
+            var hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+            if (!text && !hasFile) return;
+
+            emitStopTyping();
+
+            if (hasFile || !socket.connected) {
+                var fd = new FormData(form);
+                if (sendBtn) sendBtn.disabled = true;
+                fetch(form.action, {
+                    method: "POST",
+                    headers: {
+                        "X-Requested-With": "fetch",
+                        "X-CSRFToken": csrfToken
+                    },
+                    body: fd
+                })
+                .then(function (resp) { return resp.json().then(function (data) { return { ok: resp.ok, data: data }; }); })
+                .then(function (res) {
+                    if (!res.ok || !res.data.success) {
+                        showError((res.data && res.data.error) || "Unable to send message.");
+                        return;
+                    }
+                    appendMessage(res.data.message);
+                    input.value = "";
+                    autoGrowTextarea();
+                    if (fileInput) {
+                        fileInput.value = "";
+                        updateAttachmentPreview();
+                    }
+                })
+                .catch(function () {
+                    showError("Network error while sending message.");
+                })
+                .finally(function () {
+                    if (sendBtn) sendBtn.disabled = false;
+                });
+                return;
+            }
+
+            if (sendBtn) sendBtn.disabled = true;
+            socket.emit("send_chat_message", { conversation_id: convId, content: text }, function (ack) {
+                if (sendBtn) sendBtn.disabled = false;
+                if (ack && !ack.ok) {
+                    showError(ack.error || "Unable to send message.");
+                    return;
                 }
-                const text = chatInput.value.trim();
-                if (text) {
-                    e.preventDefault();
-                    socket.emit("send_chat_message", { conversation_id: convId, content: text });
-                    chatInput.value = "";
+                if (ack && ack.message) {
+                    appendMessage(ack.message);
                 }
+                input.value = "";
+                autoGrowTextarea();
             });
-        }
+        });
     }
 });
 </script>
-{% endif %}
 {% endblock %}

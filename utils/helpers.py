@@ -191,7 +191,7 @@ def save_dispute_evidence(file_storage):
 
 
 def save_chat_attachment(file_storage):
-    """Validates and saves chat attachment (image or safe doc)."""
+    """Validates (extension + max 5 MB size + image integrity) and saves chat attachment."""
     if not file_storage or not file_storage.filename:
         return None, None
 
@@ -199,8 +199,20 @@ def save_chat_attachment(file_storage):
     if not allowed_file(file_storage.filename, allowed):
         return None, None
 
-    orig_name = secure_filename(file_storage.filename)
-    ext = orig_name.rsplit(".", 1)[1].lower()
+    # Enforce 5 MB max attachment limit safely
+    max_bytes = 5 * 1024 * 1024
+    stream = file_storage.stream
+    pos = stream.tell()
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(pos)
+    if size <= 0 or size > max_bytes:
+        return None, None
+
+    orig_name = secure_filename(file_storage.filename) or f"attachment.{file_storage.filename.rsplit('.', 1)[1].lower()}"
+    ext = orig_name.rsplit(".", 1)[1].lower() if "." in orig_name else ""
+    if ext not in allowed:
+        return None, None
     unique_filename = f"chat_{uuid.uuid4().hex[:12]}.{ext}"
     save_dir = current_app.config.get(
         "CHAT_FOLDER",

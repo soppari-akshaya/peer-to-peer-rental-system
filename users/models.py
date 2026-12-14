@@ -28,6 +28,7 @@ class User(UserMixin, db.Model):
 
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     is_verified = db.Column(db.Boolean, default=False, nullable=False)
+    last_seen = db.Column(db.DateTime, nullable=True)
     
     created_at = db.Column(
         db.DateTime,

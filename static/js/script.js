@@ -87,4 +87,54 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }, 6000);
     });
+
+    // Global Light/Dark Theme Switcher with localStorage persistence
+    initThemeToggle();
 });
+
+const THEME_STORAGE_KEY = "rentease_theme";
+
+function applyTheme(theme) {
+    const normalized = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", normalized);
+    document.documentElement.setAttribute("data-bs-theme", normalized);
+
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, normalized);
+    } catch (e) {
+        // Ignore storage restrictions
+    }
+
+    document.querySelectorAll("[data-theme-toggle]").forEach(btn => {
+        const icon = btn.querySelector("[data-theme-icon]");
+        const label = btn.querySelector("[data-theme-label]");
+        if (normalized === "dark") {
+            btn.setAttribute("aria-label", "Switch to Light Mode");
+            btn.setAttribute("title", "Switch to Light Mode");
+            if (icon) icon.className = "bi bi-sun-fill text-warning";
+            if (label) label.textContent = "Light";
+        } else {
+            btn.setAttribute("aria-label", "Switch to Dark Mode");
+            btn.setAttribute("title", "Switch to Dark Mode");
+            if (icon) icon.className = "bi bi-moon-stars-fill";
+            if (label) label.textContent = "Dark";
+        }
+    });
+}
+
+function initThemeToggle() {
+    let saved = "light";
+    try {
+        saved = localStorage.getItem(THEME_STORAGE_KEY) || "light";
+    } catch (e) {
+        saved = "light";
+    }
+    applyTheme(saved);
+
+    document.querySelectorAll("[data-theme-toggle]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+            applyTheme(current === "dark" ? "light" : "dark");
+        });
+    });
+}

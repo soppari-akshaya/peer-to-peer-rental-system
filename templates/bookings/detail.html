@@ -14,7 +14,7 @@
                     <span class="text-muted small">Created {{ booking.created_at|datetime_ist }}</span>
                 </div>
                 <div class="d-flex gap-2">
-                    <a href="{{ url_for('chat.start_conversation', item_id=booking.item_id) }}" class="btn btn-outline-primary btn-sm">
+                    <a href="{{ url_for('chat.start_conversation', item_id=booking.item_id, booking_id=booking.id) }}" class="btn btn-outline-primary btn-sm">
                         <i class="bi bi-chat-dots me-1"></i> Open Chat
                     </a>
                     {% if current_user.is_renter %}

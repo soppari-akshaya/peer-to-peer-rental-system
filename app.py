@@ -326,7 +326,6 @@ def create_app(config_class=Config):
 
         if not app.config.get("TESTING"):
             from items.models import Category, Item
-            from chat.models import Conversation
             if Category.query.count() == 0 or Item.query.count() == 0:
                 try:
                     from seed import seed_database_in_context
@@ -334,13 +333,6 @@ def create_app(config_class=Config):
                 except Exception as exc:
                     db.session.rollback()
                     app.logger.error(f"Startup demo seeding failed: {exc}")
-            elif Conversation.query.filter_by(is_demo=True).count() == 0:
-                try:
-                    from seed import seed_demo_chat_in_context
-                    seed_demo_chat_in_context()
-                except Exception as exc:
-                    db.session.rollback()
-                    app.logger.error(f"Startup demo chat seeding failed: {exc}")
 
     @app.cli.command("seed")
     def seed_command():

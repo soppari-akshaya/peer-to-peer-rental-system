@@ -23,7 +23,7 @@
                         <i class="bi bi-chat-dots-fill text-primary"></i>
                         <span>Messages</span>
                     </h6>
-                    <span class="badge bg-primary-subtle text-primary rounded-pill" id="total-convs-badge">{{ (conv_rows|length) + (demo_rows|length) }}</span>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill" id="total-convs-badge">{{ conv_rows|length }}</span>
                 </div>
                 <div class="input-group input-group-sm chat-search-group">
                     <span class="input-group-text border-end-0"><i class="bi bi-search text-muted"></i></span>
@@ -38,7 +38,7 @@
                     {% set conv = row.conv %}
                     {% set other = row.other %}
                     {% set last_msg = row.last_msg %}
-                    {% set is_active = active_conv and not is_demo_preview and conv.id == active_conv.id %}
+                    {% set is_active = active_conv and conv.id == active_conv.id %}
                     <a href="{{ url_for('chat.conversation', conv_id=conv.id) }}"
                        class="chat-list-item d-flex align-items-center text-decoration-none {% if is_active %}active{% endif %}"
                        data-conv-id="{{ conv.id }}"
@@ -70,49 +70,14 @@
                             </div>
                         </div>
                     </a>
-                    {% endfor %}
-
-                    {% for row in demo_rows %}
-                    {% set conv = row.conv %}
-                    {% set other = row.other %}
-                    {% set last_msg = row.last_msg %}
-                    {% set is_active = active_conv and is_demo_preview and conv.id == active_conv.id %}
-                    <a href="{{ url_for('chat.demo_conversation', conv_id=conv.id) }}"
-                       class="chat-list-item d-flex align-items-center text-decoration-none {% if is_active %}active{% endif %}"
-                       data-featured-conv-id="{{ conv.id }}"
-                       data-search="{{ (other.full_name ~ ' ' ~ (conv.item.title if conv.item else '') ~ ' ' ~ (last_msg.content if last_msg and last_msg.content else ''))|lower }}">
-                        <div class="chat-avatar-wrap position-relative flex-shrink-0">
-                            {{ render_avatar(other, 44) }}
-                            <span class="presence-dot {% if row.online %}is-online{% endif %}" title="{{ 'Online' if row.online else 'Offline' }}"></span>
-                        </div>
-                        <div class="chat-list-body">
-                            <div class="d-flex justify-content-between align-items-center gap-2">
-                                <span class="fw-semibold chat-peer-name">{{ other.full_name }}</span>
-                                <small class="text-muted flex-shrink-0 chat-list-time">{{ last_msg.time_label_ist if last_msg else '' }}</small>
-                            </div>
-                            {% if conv.item %}
-                            <div class="text-primary chat-item-label">
-                                <i class="bi bi-box-seam me-1"></i>{{ conv.item.title }}
-                            </div>
-                            {% endif %}
-                            <div class="d-flex justify-content-between align-items-center gap-2 mt-1">
-                                <span class="text-muted chat-list-preview">
-                                    {% if last_msg %}{{ last_msg.content }}{% endif %}
-                                </span>
-                                {% if row.unread > 0 %}
-                                    <span class="badge bg-primary rounded-pill flex-shrink-0 chat-unread-badge">{{ row.unread }}</span>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </a>
-                    {% endfor %}
-
-                    {% if not conv_rows and not demo_rows %}
+                    {% else %}
                     <div class="p-4 text-center text-muted small">
                         <i class="bi bi-chat-square-text fs-2 d-block mb-2 opacity-50"></i>
-                        No conversations yet. Open any rental item or booking and click <strong>Chat with Owner</strong>.
+                        <div class="fw-semibold text-body mb-1">No conversations yet</div>
+                        <p class="mb-2">Start a conversation by contacting an item owner.</p>
+                        <a href="{{ url_for('items.index') }}" class="btn btn-sm btn-outline-primary">Browse Items</a>
                     </div>
-                    {% endif %}
+                    {% endfor %}
                 </div>
             </div>
         </div>
@@ -128,7 +93,7 @@
                     </a>
                     <div class="chat-avatar-wrap position-relative flex-shrink-0">
                         {{ render_avatar(peer, 42) }}
-                        <span class="presence-dot {% if peer_online %}is-online{% endif %}" {% if not is_demo_preview %}data-presence-user="{{ peer.id }}"{% endif %}></span>
+                        <span class="presence-dot {% if peer_online %}is-online{% endif %}" data-presence-user="{{ peer.id }}"></span>
                     </div>
                     <div class="min-w-0 flex-grow-1">
                         <div class="d-flex align-items-center gap-2">
@@ -142,7 +107,7 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    {% if active_conv.booking_id and not is_demo_preview %}
+                    {% if active_conv.booking_id %}
                         <a href="{{ url_for('bookings.detail', booking_id=active_conv.booking_id) }}" class="btn btn-sm btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-1">
                             <i class="bi bi-receipt"></i>
                             <span>#BK-{{ active_conv.booking_id }}</span>
@@ -157,17 +122,15 @@
                 </div>
             </div>
 
-            {% if not is_demo_preview %}
             <div id="socket-status-banner" class="alert alert-warning py-1 px-3 mb-0 rounded-0 small d-none flex-shrink-0">
                 <i class="bi bi-wifi-off me-1"></i> Reconnecting to real-time chat...
             </div>
-            {% endif %}
 
             <!-- Messages History Feed -->
             <div id="chat-messages-box" class="chat-messages-feed flex-grow-1 p-3 p-md-4 d-flex flex-column gap-2">
                 {% if active_conv.item %}
                 <div class="chat-context-pill align-self-center text-center small mb-2 px-3 py-1 rounded-pill border">
-                    Discussing <strong class="text-primary">{{ active_conv.item.title }}</strong>{% if active_conv.booking_id and not is_demo_preview %} &middot; Booking #BK-{{ active_conv.booking_id }}{% endif %}
+                    Discussing <strong class="text-primary">{{ active_conv.item.title }}</strong>{% if active_conv.booking_id %} &middot; Booking #BK-{{ active_conv.booking_id }}{% endif %}
                 </div>
                 {% endif %}
 
@@ -177,15 +140,11 @@
                     <div class="chat-date-divider align-self-center" data-date-key="{{ msg.date_group_key }}"><span>{{ msg.date_group_label }}</span></div>
                     {% set ns.last_date = msg.date_group_key %}
                 {% endif %}
-                {% if is_demo_preview %}
-                    {% set is_mine = msg.sender_id != peer.id %}
-                {% else %}
-                    {% set is_mine = msg.sender_id == current_user.id %}
-                {% endif %}
+                {% set is_mine = msg.sender_id == current_user.id %}
                 {% set msg_status = msg.effective_status %}
                 <div class="chat-msg-row {% if is_mine %}chat-msg-row-sent{% else %}chat-msg-row-received{% endif %}" data-message-id="{{ msg.id }}">
                     <div class="chat-bubble {% if is_mine %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}">
-                        {%- if msg.attachment_path and not is_demo_preview -%}
+                        {%- if msg.attachment_path -%}
                             {%- if msg.is_image_attachment -%}
                                 <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="d-block mb-1"><img src="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" alt="{{ msg.attachment_name or 'Image attachment' }}" class="chat-attachment-img rounded-2"></a>
                             {%- else -%}
@@ -206,16 +165,6 @@
                 {% endfor %}
             </div>
 
-            {% if is_demo_preview %}
-            <!-- Clean CTA footer without revealing internal archive state -->
-            <div class="chat-readonly-bar p-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small flex-shrink-0">
-                <span class="text-muted">
-                    <i class="bi bi-chat-left-text text-primary me-1"></i>
-                    Open any item listing and click <strong>Chat with Owner</strong> to message the owner about your booking.
-                </span>
-                <a href="{{ url_for('items.index') }}" class="btn btn-sm btn-primary">Browse Items</a>
-            </div>
-            {% else %}
             <!-- Selected Attachment Preview Strip -->
             <div id="attachment-preview-bar" class="px-3 py-2 border-top d-none align-items-center justify-content-between small chat-attachment-bar flex-shrink-0">
                 <div class="d-flex align-items-center gap-2 text-truncate">
@@ -242,15 +191,14 @@
                     </button>
                 </form>
             </div>
-            {% endif %}
             {% else %}
             <div class="m-auto text-center text-muted p-4">
                 <div class="chat-empty-circle mx-auto mb-3">
                     <i class="bi bi-chat-dots fs-2 text-primary"></i>
                 </div>
-                <h6 class="fw-bold mb-1">RentEase Messages</h6>
-                <p class="small mb-3">Select a conversation on the left to read replies or continue chatting about rental items.</p>
-                <a href="{{ url_for('items.index') }}" class="btn btn-sm btn-outline-primary">Browse Items to Chat with Owners</a>
+                <h6 class="fw-bold mb-1">No conversations yet</h6>
+                <p class="small mb-3">Start a conversation by contacting an item owner.</p>
+                <a href="{{ url_for('items.index') }}" class="btn btn-sm btn-outline-primary">Browse Items</a>
             </div>
             {% endif %}
         </div>
@@ -280,9 +228,8 @@ document.addEventListener("DOMContentLoaded", function () {
     scrollToBottom();
 
     var currentUserId = {{ current_user.id }};
-    var convId = {{ active_conv.id if active_conv and not is_demo_preview else 'null' }};
-    var peerId = {{ peer.id if peer and not is_demo_preview else 'null' }};
-    var isDemoPreview = {{ 'true' if is_demo_preview else 'false' }};
+    var convId = {{ active_conv.id if active_conv else 'null' }};
+    var peerId = {{ peer.id if peer else 'null' }};
 
     var socket = io({
         transports: ["websocket", "polling"],
@@ -307,7 +254,7 @@ document.addEventListener("DOMContentLoaded", function () {
             dot.setAttribute("title", data.online ? "Online" : "Offline");
         });
         var peerStatusEl = document.getElementById("peer-status-text");
-        if (!isDemoPreview && peerId && Number(data.user_id) === Number(peerId) && peerStatusEl) {
+        if (peerId && Number(data.user_id) === Number(peerId) && peerStatusEl) {
             peerStatusEl.textContent = data.status_text || (data.online ? "Online" : "Offline");
             peerStatusEl.className = data.online ? "text-success fw-medium" : "text-muted";
         }
@@ -344,7 +291,7 @@ document.addEventListener("DOMContentLoaded", function () {
         updateConversationRow(payload);
     });
 
-    if (isDemoPreview || !convId) {
+    if (!convId) {
         return;
     }
 

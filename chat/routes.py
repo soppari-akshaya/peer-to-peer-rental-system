@@ -19,14 +19,6 @@ from utils.helpers import save_chat_attachment
 from extensions import db
 
 
-DEMO_ONLINE_EMAILS = {
-    "ravinder.rao@demo.rentease.in",
-    "akshaya.sharma@demo.rentease.in",
-    "srinivas.goud@demo.rentease.in",
-    "harika.reddy@demo.rentease.in",
-}
-
-
 def _build_conversation_rows(user_id):
     convs = Conversation.query.filter(
         Conversation.is_demo.is_(False),
@@ -43,37 +35,6 @@ def _build_conversation_rows(user_id):
             "unread": c.unread_count_for(user_id),
             "last_msg": last_msg,
             "online": is_user_online(other.id) if other else False,
-            "is_demo": False,
-        })
-    return rows
-
-
-def _demo_peer_for_viewer(conv):
-    """Pick the highlighted counterparty in a demo thread based on viewer's role."""
-    if current_user.is_authenticated and current_user.role == "owner":
-        return conv.renter, conv.owner
-    return conv.owner, conv.renter
-
-
-def _build_demo_rows():
-    convs = Conversation.query.filter(
-        Conversation.is_demo.is_(True),
-    ).order_by(Conversation.updated_at.desc(), Conversation.id.desc()).all()
-
-    rows = []
-    for c in convs:
-        peer, counterpart = _demo_peer_for_viewer(c)
-        last_msg = c.last_message()
-        is_online = bool(peer and peer.email in DEMO_ONLINE_EMAILS)
-        unread_demo = c.messages.filter(Message.is_read.is_(False)).count()
-        rows.append({
-            "conv": c,
-            "other": peer,
-            "counterpart": counterpart,
-            "unread": unread_demo,
-            "last_msg": last_msg,
-            "online": is_online,
-            "is_demo": True,
         })
     return rows
 
@@ -82,7 +43,6 @@ def _build_demo_rows():
 @login_required
 def inbox():
     conv_rows = _build_conversation_rows(current_user.id)
-    demo_rows = _build_demo_rows()
     mobile_list = request.args.get("list") == "1"
 
     if conv_rows and not mobile_list:
@@ -91,44 +51,12 @@ def inbox():
     return render_template(
         "chat/inbox.html",
         conv_rows=conv_rows,
-        demo_rows=demo_rows,
         active_conv=None,
         peer=None,
-        counterpart=None,
         peer_online=False,
         peer_status_text="",
         messages=[],
         mobile_view="list",
-        is_demo_preview=False,
-    )
-
-
-@chat_bp.route("/demo/<int:conv_id>")
-@login_required
-def demo_conversation(conv_id):
-    active_conv = db.session.get(Conversation, conv_id)
-    if not active_conv or not active_conv.is_demo:
-        abort(404)
-
-    conv_rows = _build_conversation_rows(current_user.id)
-    demo_rows = _build_demo_rows()
-    peer, counterpart = _demo_peer_for_viewer(active_conv)
-    peer_online = bool(peer and peer.email in DEMO_ONLINE_EMAILS)
-    peer_status = "Online" if peer_online else format_last_seen(peer)
-    messages = active_conv.messages.all()
-
-    return render_template(
-        "chat/inbox.html",
-        conv_rows=conv_rows,
-        demo_rows=demo_rows,
-        active_conv=active_conv,
-        peer=peer,
-        counterpart=counterpart,
-        peer_online=peer_online,
-        peer_status_text=peer_status,
-        messages=messages,
-        mobile_view="chat",
-        is_demo_preview=True,
     )
 
 
@@ -285,22 +213,18 @@ def conversation(conv_id):
     _mark_conversation_messages_read(active_conv, current_user.id)
 
     conv_rows = _build_conversation_rows(current_user.id)
-    demo_rows = _build_demo_rows()
     messages = active_conv.messages.all()
     peer = active_conv.other_user(current_user.id)
 
     return render_template(
         "chat/inbox.html",
         conv_rows=conv_rows,
-        demo_rows=demo_rows,
         active_conv=active_conv,
         peer=peer,
-        counterpart=current_user,
         peer_online=is_user_online(peer.id) if peer else False,
         peer_status_text=format_last_seen(peer),
         messages=messages,
         mobile_view="chat",
-        is_demo_preview=False,
     )
 
 

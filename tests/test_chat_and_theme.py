@@ -333,95 +333,66 @@ def test_light_dark_theme_toggle_present_across_all_views(app_ctx):
     assert "data-theme-toggle" in resp.data.decode("utf-8")
 
 
-def test_demo_chat_seeding_idempotency_and_isolation(app_ctx):
-    from seed import seed_demo_chat_in_context
+def test_empty_chat_state_no_auto_demo_conversations_and_real_chat_creation(app_ctx):
+    from seed import seed_database_in_context
 
+    # Running full database seed must NOT create any sample chat users or conversations
     with app_ctx.app_context():
-        seed_demo_chat_in_context()
-        first_users = User.query.filter_by(is_demo=True).count()
-        first_convs = Conversation.query.filter_by(is_demo=True).count()
-        first_msgs = Message.query.filter_by(is_demo=True).count()
-
-        # Re-seeding must be 100% idempotent with zero duplicates
-        seed_demo_chat_in_context()
-        assert User.query.filter_by(is_demo=True).count() == first_users == 10
-        assert Conversation.query.filter_by(is_demo=True).count() == first_convs == 5
-        assert Message.query.filter_by(is_demo=True).count() == first_msgs == 17
-
-        demo_names = {u.username for u in User.query.filter_by(is_demo=True).all()}
-        assert demo_names == {
-            "Ravinder Rao", "Akshaya Sharma", "Srinivas Goud", "Harika Reddy",
-            "Maheshwari Devi", "Kiran Kumar", "Kavya Nair", "Rahul Varma",
-            "Ananya Patel", "Sneha Iyer",
-        }
-        demo_conv_id = Conversation.query.filter_by(is_demo=True).first().id
-
-    # Seeded showcase accounts cannot interfere with login
-    client = app_ctx.test_client()
-    demo_login = client.post(
-        "/auth/login",
-        data={"email": "ravinder.rao@demo.rentease.in", "password": "RentalPass123!"},
-        follow_redirects=True,
-    )
-    assert b"Demonstration chat accounts cannot be used for login" in demo_login.data
-
-    # Renter sees populated realistic conversations WITHOUT any visible Demo/Sample labels
-    _login(client, "renter@example.com", "Password123!")
-    inbox_html = client.get("/chat/").data.decode("utf-8")
-    for forbidden_label in ["Sample Demo", "Demo Chat", "Test Conversation", "DEMO"]:
-        assert forbidden_label not in inbox_html
-    assert "Akshaya Sharma" in inbox_html
-    assert "Harika Reddy" in inbox_html
-    assert "Kiran Kumar" in inbox_html
-    assert "Rahul Varma" in inbox_html
-    assert "Sneha Iyer" in inbox_html
-    assert "chat-avatar-initials" in inbox_html
-    assert "presence-dot is-online" in inbox_html
-
-    # Opening a seeded conversation renders natural dialogue without Demo labels
-    demo_view = client.get(f"/chat/demo/{demo_conv_id}")
-    assert demo_view.status_code == 200
-    demo_html = demo_view.data.decode("utf-8")
-    for forbidden_label in ["Sample Demo", "Demo Preview", "DEMO"]:
-        assert forbidden_label not in demo_html
-    assert "Sony Alpha camera" in demo_html
-    assert 'id="chat-form"' not in demo_html
-
-    # Real chat endpoint and Socket.IO must reject writes/access to internal demo conversations
-    assert client.get(f"/chat/{demo_conv_id}").status_code == 403
-    assert client.post(f"/chat/{demo_conv_id}", data={"content": "Tamper"}).status_code == 403
-
-    sio_real = socketio.test_client(app_ctx, flask_test_client=client)
-    demo_ack = sio_real.emit("send_chat_message", {"conversation_id": demo_conv_id, "content": "Hello demo"}, callback=True)
-    assert demo_ack["ok"] is False
-
-    # Real conversation works normally alongside seeded threads & cannot be opened via /chat/demo/<id>
-    with app_ctx.app_context():
+        seed_database_in_context()
+        assert User.query.filter_by(is_demo=True).count() == 0
+        assert Conversation.query.count() == 0
+        assert Message.query.count() == 0
         item_id = Item.query.first().id
-    client.get(f"/chat/start/{item_id}")
+
+    # Newly logged-in renter sees clean empty chat list with helpful guidance
+    renter_client = app_ctx.test_client()
+    owner_client = app_ctx.test_client()
+    _login(renter_client, "renter@example.com", "Password123!")
+    _login(owner_client, "owner@example.com", "Password123!")
+
+    inbox_html = renter_client.get("/chat/").data.decode("utf-8")
+    assert "No conversations yet" in inbox_html
+    assert "Start a conversation by contacting an item owner." in inbox_html
+    assert "/chat/demo/" not in inbox_html
+
+    # Renter initiates real contact with item owner -> genuine conversation created on demand
+    renter_client.get(f"/chat/start/{item_id}", follow_redirects=False)
     with app_ctx.app_context():
-        real_conv_id = Conversation.query.filter_by(is_demo=False).first().id
+        assert Conversation.query.count() == 1
+        conv = Conversation.query.first()
+        assert conv.is_demo is False
+        conv_id = conv.id
 
-    assert client.get(f"/chat/demo/{real_conv_id}").status_code == 404
-    real_ack = sio_real.emit("send_chat_message", {"conversation_id": real_conv_id, "content": "Real chat alongside demo"}, callback=True)
-    assert real_ack["ok"] is True
-    assert real_ack["message"]["is_demo"] is False
-    sio_real.disconnect()
-    client.post("/auth/logout")
+    # Both users exchange real-time bidirectional Socket.IO messages cleanly
+    sio_renter = socketio.test_client(app_ctx, flask_test_client=renter_client)
+    sio_owner = socketio.test_client(app_ctx, flask_test_client=owner_client)
+    sio_renter.emit("join_conversation", {"conversation_id": conv_id})
+    sio_owner.emit("join_conversation", {"conversation_id": conv_id})
+    sio_renter.get_received()
+    sio_owner.get_received()
 
-    # Owner view sees counterpart unique names (Ravinder, Srinivas, Maheshwari, Kavya, Ananya)
-    _login(client, "owner@example.com", "Password123!")
-    owner_inbox = client.get("/chat/", follow_redirects=True).data.decode("utf-8")
-    assert "Ravinder Rao" in owner_inbox
-    assert "Srinivas Goud" in owner_inbox
-    assert "Maheshwari Devi" in owner_inbox
-    client.post("/auth/logout")
+    ack_r = sio_renter.emit("send_chat_message", {"conversation_id": conv_id, "content": "Hi, is the camera free tomorrow?"}, callback=True)
+    assert ack_r["ok"] is True
+    sio_renter.get_received()  # clear own room broadcast
+    owner_msgs = [e for e in sio_owner.get_received() if e["name"] == "receive_message"]
+    assert len(owner_msgs) == 1
+    assert owner_msgs[0]["args"][0]["content"] == "Hi, is the camera free tomorrow?"
 
-    # Admin user counts must exclude internal demo chat users
-    _login(client, "admin@example.com", "AdminPass123!")
-    admin_users_html = client.get("/admin/users").data.decode("utf-8")
-    assert "ravinder.rao@demo.rentease.in" not in admin_users_html
-    assert "renter@example.com" in admin_users_html
+    ack_o = sio_owner.emit("send_chat_message", {"conversation_id": conv_id, "content": "Yes, pickup at Madhapur works!"}, callback=True)
+    assert ack_o["ok"] is True
+    renter_msgs = [e for e in sio_renter.get_received() if e["name"] == "receive_message"]
+    assert len(renter_msgs) == 1
+    assert renter_msgs[0]["args"][0]["content"] == "Yes, pickup at Madhapur works!"
+
+    sio_renter.disconnect()
+    sio_owner.disconnect()
+
+    # Outsider still sees empty chat list (no leakage)
+    outsider_client = app_ctx.test_client()
+    _login(outsider_client, "outsider@example.com", "Password123!")
+    outsider_html = outsider_client.get("/chat/").data.decode("utf-8")
+    assert "No conversations yet" in outsider_html
+    assert "Hi, is the camera free tomorrow?" not in outsider_html
 
 
 def test_message_bubble_layout_and_alignment(app_ctx):

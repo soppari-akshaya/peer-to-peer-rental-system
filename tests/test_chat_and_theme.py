@@ -422,3 +422,39 @@ def test_demo_chat_seeding_idempotency_and_isolation(app_ctx):
     admin_users_html = client.get("/admin/users").data.decode("utf-8")
     assert "ravinder.rao@demo.rentease.in" not in admin_users_html
     assert "renter@example.com" in admin_users_html
+
+
+def test_message_bubble_layout_and_alignment(app_ctx):
+    renter_client = app_ctx.test_client()
+    owner_client = app_ctx.test_client()
+    _login(renter_client, "renter@example.com", "Password123!")
+    _login(owner_client, "owner@example.com", "Password123!")
+
+    with app_ctx.app_context():
+        item_id = Item.query.first().id
+
+    renter_client.get(f"/chat/start/{item_id}")
+    with app_ctx.app_context():
+        conv_id = Conversation.query.filter_by(is_demo=False).first().id
+
+    long_para = " ".join(["Checking camera pickup availability near Cyber Towers on Saturday morning."] * 4)
+    renter_client.post(f"/chat/{conv_id}", data={"content": "hello"}, headers={"X-Requested-With": "fetch"})
+    renter_client.post(f"/chat/{conv_id}", data={"content": long_para}, headers={"X-Requested-With": "fetch"})
+    owner_client.post(f"/chat/{conv_id}", data={"content": "Sure, available!"}, headers={"X-Requested-With": "fetch"})
+
+    html = renter_client.get(f"/chat/{conv_id}").data.decode("utf-8")
+    assert "chat-msg-row chat-msg-row-sent" in html
+    assert "chat-msg-row chat-msg-row-received" in html
+    assert '<div class="chat-bubble-text">hello</div>' in html
+    assert f'<div class="chat-bubble-text">{long_para}</div>' in html
+    assert 'class="chat-bubble-meta"' in html
+    assert "bi-check2" in html
+
+    # Verify CSS uses fit-content + max-width and keeps pre-wrap on .chat-bubble-text only
+    css_resp = renter_client.get("/static/css/style.css").data.decode("utf-8")
+    bubble_block = css_resp.split(".chat-bubble {", 1)[1].split("}", 1)[0]
+    assert "width: fit-content;" in bubble_block
+    assert "max-width: 70%;" in bubble_block
+    assert "white-space: normal;" in bubble_block
+    assert "white-space: pre-wrap;" not in bubble_block
+    assert ".chat-bubble-text {\n    white-space: pre-wrap;" in css_resp or ".chat-bubble-text {\r\n    white-space: pre-wrap;" in css_resp

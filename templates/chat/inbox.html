@@ -178,35 +178,19 @@
                     {% set is_mine = msg.sender_id == current_user.id %}
                 {% endif %}
                 {% set msg_status = msg.effective_status %}
-                <div class="d-flex {% if is_mine %}justify-content-end{% else %}justify-content-start{% endif %}" data-message-id="{{ msg.id }}">
+                <div class="chat-msg-row {% if is_mine %}chat-msg-row-sent{% else %}chat-msg-row-received{% endif %}" data-message-id="{{ msg.id }}">
                     <div class="chat-bubble {% if is_mine %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}">
-                        {% if msg.attachment_path and not is_demo_preview %}
-                            {% if msg.is_image_attachment %}
-                                <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="d-block mb-1">
-                                    <img src="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" alt="{{ msg.attachment_name or 'Image attachment' }}" class="chat-attachment-img rounded-2">
-                                </a>
-                            {% else %}
-                                <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="chat-attachment-file d-inline-flex align-items-center gap-1 mb-1">
-                                    <i class="bi bi-file-earmark-arrow-down"></i>
-                                    <span>{{ msg.attachment_name or 'Download Attachment' }}</span>
-                                </a>
-                            {% endif %}
-                        {% endif %}
-                        {% if msg.content %}
+                        {%- if msg.attachment_path and not is_demo_preview -%}
+                            {%- if msg.is_image_attachment -%}
+                                <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="d-block mb-1"><img src="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" alt="{{ msg.attachment_name or 'Image attachment' }}" class="chat-attachment-img rounded-2"></a>
+                            {%- else -%}
+                                <a href="{{ url_for('chat.download_attachment', msg_id=msg.id) }}" target="_blank" rel="noopener" class="chat-attachment-file d-inline-flex align-items-center gap-1 mb-1"><i class="bi bi-file-earmark-arrow-down"></i><span>{{ msg.attachment_name or 'Download Attachment' }}</span></a>
+                            {%- endif -%}
+                        {%- endif -%}
+                        {%- if msg.content -%}
                             <div class="chat-bubble-text">{{ msg.content }}</div>
-                        {% endif %}
-                        <div class="chat-bubble-meta d-flex align-items-center justify-content-end gap-1 mt-1">
-                            <span>{{ msg.time_label_ist }}</span>
-                            {% if is_mine %}
-                            <span class="chat-receipt {% if msg_status == 'read' %}is-read{% endif %}" data-status="{{ msg_status }}" title="{{ msg_status|capitalize }}">
-                                {% if msg_status == 'sent' %}
-                                    <i class="bi bi-check2"></i>
-                                {% else %}
-                                    <i class="bi bi-check2-all"></i>
-                                {% endif %}
-                            </span>
-                            {% endif %}
-                        </div>
+                        {%- endif -%}
+                        <div class="chat-bubble-meta"><span>{{ msg.time_label_ist }}</span>{% if is_mine %}<span class="chat-receipt {% if msg_status == 'read' %}is-read{% endif %}" data-status="{{ msg_status }}" title="{{ msg_status|capitalize }}">{% if msg_status == 'sent' %}<i class="bi bi-check2"></i>{% else %}<i class="bi bi-check2-all"></i>{% endif %}</span>{% endif %}</div>
                     </div>
                 </div>
                 {% else %}
@@ -446,7 +430,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         var isMine = Number(data.sender_id) === Number(currentUserId);
         var row = document.createElement("div");
-        row.className = "d-flex " + (isMine ? "justify-content-end" : "justify-content-start");
+        row.className = "chat-msg-row " + (isMine ? "chat-msg-row-sent" : "chat-msg-row-received");
         row.setAttribute("data-message-id", String(msgId));
 
         var bubble = document.createElement("div");
@@ -484,7 +468,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         var meta = document.createElement("div");
-        meta.className = "chat-bubble-meta d-flex align-items-center justify-content-end gap-1 mt-1";
+        meta.className = "chat-bubble-meta";
         var timeSpan = document.createElement("span");
         timeSpan.textContent = data.time_label || "";
         meta.appendChild(timeSpan);

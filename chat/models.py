@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from flask import url_for
 from extensions import db
 from utils.helpers import format_datetime_ist, to_ist
@@ -80,6 +80,24 @@ class Message(db.Model):
             return ""
         return to_ist(self.created_at).strftime("%I:%M %p")
 
+    @property
+    def date_group_key(self):
+        if not self.created_at:
+            return ""
+        return to_ist(self.created_at).strftime("%Y-%m-%d")
+
+    @property
+    def date_group_label(self):
+        if not self.created_at:
+            return ""
+        msg_date = to_ist(self.created_at).date()
+        today_ist = to_ist(datetime.utcnow()).date()
+        if msg_date == today_ist:
+            return "Today"
+        if msg_date == (today_ist - timedelta(days=1)):
+            return "Yesterday"
+        return msg_date.strftime("%d %b %Y")
+
     def to_dict(self):
         attach_url = url_for("chat.download_attachment", msg_id=self.id) if self.attachment_path else None
         return {
@@ -97,4 +115,6 @@ class Message(db.Model):
             "is_demo": bool(self.is_demo),
             "created_at": format_datetime_ist(self.created_at),
             "time_label": self.time_label_ist,
+            "date_key": self.date_group_key,
+            "date_label": self.date_group_label,
         }

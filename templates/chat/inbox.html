@@ -171,7 +171,12 @@
                 </div>
                 {% endif %}
 
+                {% set ns = namespace(last_date=None) %}
                 {% for msg in messages %}
+                {% if msg.date_group_key and msg.date_group_key != ns.last_date %}
+                    <div class="chat-date-divider align-self-center" data-date-key="{{ msg.date_group_key }}"><span>{{ msg.date_group_label }}</span></div>
+                    {% set ns.last_date = msg.date_group_key %}
+                {% endif %}
                 {% if is_demo_preview %}
                     {% set is_mine = msg.sender_id != peer.id %}
                 {% else %}
@@ -437,10 +442,26 @@ document.addEventListener("DOMContentLoaded", function () {
         if (renderedMessageIds.has(msgId)) return;
         renderedMessageIds.add(msgId);
 
+        var isMine = Number(data.sender_id) === Number(currentUserId);
+        var isNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 150;
+
         var placeholder = document.getElementById("chat-empty-placeholder");
         if (placeholder) placeholder.remove();
 
-        var isMine = Number(data.sender_id) === Number(currentUserId);
+        if (data.date_key) {
+            var dividers = box.querySelectorAll(".chat-date-divider[data-date-key]");
+            var lastKey = dividers.length ? dividers[dividers.length - 1].getAttribute("data-date-key") : null;
+            if (lastKey !== data.date_key) {
+                var dateDiv = document.createElement("div");
+                dateDiv.className = "chat-date-divider align-self-center";
+                dateDiv.setAttribute("data-date-key", data.date_key);
+                var dateSpan = document.createElement("span");
+                dateSpan.textContent = data.date_label || data.date_key;
+                dateDiv.appendChild(dateSpan);
+                box.appendChild(dateDiv);
+            }
+        }
+
         var row = document.createElement("div");
         row.className = "chat-msg-row " + (isMine ? "chat-msg-row-sent" : "chat-msg-row-received");
         row.setAttribute("data-message-id", String(msgId));
@@ -495,7 +516,9 @@ document.addEventListener("DOMContentLoaded", function () {
         bubble.appendChild(meta);
         row.appendChild(bubble);
         box.appendChild(row);
-        scrollToBottom();
+        if (isMine || isNearBottom) {
+            scrollToBottom();
+        }
     }
 
     socket.on("connect", function () {

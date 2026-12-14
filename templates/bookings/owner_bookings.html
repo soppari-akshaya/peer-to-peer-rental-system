@@ -65,6 +65,9 @@
                             <td><span class="badge border {{ b.status_badge_class }}">{{ b.display_status }}</span></td>
                             <td class="text-end pe-4">
                                 <div class="d-inline-flex gap-1">
+                                    <a href="{{ url_for('chat.start_conversation', item_id=b.item_id, booking_id=b.id) }}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Chat with Renter">
+                                        <i class="bi bi-chat-dots"></i>
+                                    </a>
                                     <a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Manage</a>
                                 </div>
                             </td>

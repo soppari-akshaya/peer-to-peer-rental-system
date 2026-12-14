@@ -92,6 +92,9 @@
                                         <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Booking Cancelled</span>
                                     {% endif %}
 
+                                    <a href="{{ url_for('chat.start_conversation', item_id=b.item_id, booking_id=b.id) }}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Chat with Owner">
+                                        <i class="bi bi-chat-dots"></i>
+                                    </a>
                                     <a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Details</a>
                                     {% if b.is_awaiting_payment or b.status == 'Confirmed' %}
                                         <form method="POST" action="{{ url_for('bookings.cancel_booking', booking_id=b.id) }}" onsubmit="return confirm('Cancel this booking?');">

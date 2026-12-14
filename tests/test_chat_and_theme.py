@@ -596,3 +596,44 @@ def test_logout_csrf_protection_and_session_cleanup(tmp_path):
     assert res.status_code == 302
     assert "/auth/login" in res.headers["Location"]
     assert c.get("/auth/session-status").get_json()["authenticated"] is False
+
+
+def test_message_date_grouping_and_booking_chat_entry_points(app_ctx):
+    from datetime import datetime, timedelta
+
+    renter_client = app_ctx.test_client()
+    owner_client = app_ctx.test_client()
+    _login(renter_client, "renter@example.com", "Password123!")
+    _login(owner_client, "owner@example.com", "Password123!")
+
+    with app_ctx.app_context():
+        item = Item.query.first()
+        booking = Booking.query.first()
+        item_id = item.id
+        booking_id = booking.id
+
+    # Both Renter and Owner bookings pages expose quick chat links
+    assert f"/chat/start/{item_id}?booking_id={booking_id}" in renter_client.get("/bookings/renter").data.decode("utf-8")
+    assert f"/chat/start/{item_id}?booking_id={booking_id}" in owner_client.get("/bookings/owner").data.decode("utf-8")
+
+    # Seed messages across Today, Yesterday, and an earlier date to verify WhatsApp-style date dividers
+    renter_client.get(f"/chat/start/{item_id}?booking_id={booking_id}")
+    with app_ctx.app_context():
+        conv = Conversation.query.filter_by(is_demo=False).first()
+        conv_id = conv.id
+        now = datetime.utcnow()
+        m_old = Message(conversation_id=conv.id, sender_id=conv.renter_id, content="Earlier inquiry", created_at=now - timedelta(days=5))
+        m_yest = Message(conversation_id=conv.id, sender_id=conv.owner_id, content="Yesterday reply", created_at=now - timedelta(days=1))
+        m_today = Message(conversation_id=conv.id, sender_id=conv.renter_id, content="Today pickup?", created_at=now)
+        db.session.add_all([m_old, m_yest, m_today])
+        db.session.commit()
+        old_label = m_old.date_group_label
+        payload_today = m_today.to_dict()
+        assert payload_today["date_label"] == "Today"
+
+    chat_html = renter_client.get(f"/chat/{conv_id}").data.decode("utf-8")
+    assert "chat-date-divider" in chat_html
+    assert f"<span>{old_label}</span>" in chat_html
+    assert "<span>Yesterday</span>" in chat_html
+    assert "<span>Today</span>" in chat_html
+    assert "isNearBottom" in chat_html

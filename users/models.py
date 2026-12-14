@@ -78,7 +78,10 @@ class User(UserMixin, db.Model):
 
     @property
     def avatar_bg_color(self):
-        palette = ["#2563EB", "#0D9488", "#7C3AED", "#DB2777", "#D97706", "#059669"]
+        palette = [
+            "#2563EB", "#0D9488", "#7C3AED", "#DB2777", "#D97706",
+            "#059669", "#4F46E5", "#DC2626", "#0284C7", "#9333EA",
+        ]
         seed_val = (self.id or sum(ord(c) for c in (self.username or "U"))) % len(palette)
         return palette[seed_val]
 

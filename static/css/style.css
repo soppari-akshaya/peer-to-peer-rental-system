@@ -723,22 +723,34 @@ body.auth-body {
     background-color: var(--surface);
     border: 1px solid var(--border-color) !important;
     border-radius: var(--radius-md);
+    max-width: 100%;
+    overflow: hidden;
 }
 
 .chat-shell-row {
     height: calc(100vh - 150px);
-    min-height: 520px;
+    min-height: 500px;
+    margin: 0;
 }
 
 .chat-sidebar {
     background-color: var(--chat-sidebar-bg);
     border-color: var(--border-color) !important;
     height: 100%;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
 }
 
 .chat-sidebar-header {
     background-color: var(--chat-sidebar-bg);
     border-color: var(--border-color) !important;
+}
+
+.chat-list-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 0;
 }
 
 .chat-search-group .input-group-text,
@@ -750,9 +762,12 @@ body.auth-body {
 
 .chat-list-item {
     padding: 12px 14px;
+    gap: 10px;
     border-bottom: 1px solid var(--border-color);
     color: var(--text-primary);
     transition: background-color 0.15s ease;
+    max-width: 100%;
+    overflow: hidden;
 }
 
 .chat-list-item:hover {
@@ -762,6 +777,23 @@ body.auth-body {
 .chat-list-item.active {
     background-color: var(--chat-active-bg);
     border-left: 3px solid var(--primary);
+}
+
+.chat-list-body {
+    flex: 1 1 0%;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.chat-peer-name,
+.chat-item-label,
+.chat-list-preview {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
 }
 
 .chat-peer-name {
@@ -781,24 +813,12 @@ body.auth-body {
     font-size: 0.8rem;
 }
 
-.chat-section-label {
-    background-color: var(--surface-subtle);
-    color: var(--text-muted);
-    letter-spacing: 0.04em;
-    font-size: 0.72rem;
-}
-
 .chat-avatar-initials {
     user-select: none;
     letter-spacing: 0.03em;
 }
 
-.chat-demo-banner {
-    background-color: var(--primary-light);
-    color: var(--text-primary);
-}
-
-.chat-demo-readonly-bar {
+.chat-readonly-bar {
     background-color: var(--surface);
     border-color: var(--border-color) !important;
 }
@@ -820,6 +840,9 @@ body.auth-body {
 
 .chat-main {
     height: 100%;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
     background-color: var(--surface);
 }
 
@@ -830,6 +853,9 @@ body.auth-body {
 
 .chat-messages-feed {
     background-color: var(--chat-bg);
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 0;
 }
 
 .chat-context-pill {
@@ -845,7 +871,8 @@ body.auth-body {
     border-radius: 14px;
     font-size: 0.92rem;
     line-height: 1.45;
-    word-wrap: break-word;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     white-space: pre-wrap;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }

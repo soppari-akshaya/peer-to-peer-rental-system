@@ -20,8 +20,10 @@ from extensions import db
 
 
 DEMO_ONLINE_EMAILS = {
-    "akshaya.renter@demo.rentease.in",
-    "ravinder.owner@demo.rentease.in",
+    "ravinder.rao@demo.rentease.in",
+    "akshaya.sharma@demo.rentease.in",
+    "srinivas.goud@demo.rentease.in",
+    "harika.reddy@demo.rentease.in",
 }
 
 
@@ -112,7 +114,7 @@ def demo_conversation(conv_id):
     demo_rows = _build_demo_rows()
     peer, counterpart = _demo_peer_for_viewer(active_conv)
     peer_online = bool(peer and peer.email in DEMO_ONLINE_EMAILS)
-    peer_status = "Online (Demo)" if peer_online else f"{format_last_seen(peer)} (Demo)"
+    peer_status = "Online" if peer_online else format_last_seen(peer)
     messages = active_conv.messages.all()
 
     return render_template(

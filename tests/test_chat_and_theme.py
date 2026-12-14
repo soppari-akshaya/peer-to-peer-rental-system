@@ -344,41 +344,50 @@ def test_demo_chat_seeding_idempotency_and_isolation(app_ctx):
 
         # Re-seeding must be 100% idempotent with zero duplicates
         seed_demo_chat_in_context()
-        assert User.query.filter_by(is_demo=True).count() == first_users == 6
+        assert User.query.filter_by(is_demo=True).count() == first_users == 10
         assert Conversation.query.filter_by(is_demo=True).count() == first_convs == 5
-        assert Message.query.filter_by(is_demo=True).count() == first_msgs == 16
+        assert Message.query.filter_by(is_demo=True).count() == first_msgs == 17
 
         demo_names = {u.username for u in User.query.filter_by(is_demo=True).all()}
-        assert demo_names == {"Akshaya", "Harika", "Kavya", "Ravinder", "Srinivas", "Maheshwari"}
+        assert demo_names == {
+            "Ravinder Rao", "Akshaya Sharma", "Srinivas Goud", "Harika Reddy",
+            "Maheshwari Devi", "Kiran Kumar", "Kavya Nair", "Rahul Varma",
+            "Ananya Patel", "Sneha Iyer",
+        }
         demo_conv_id = Conversation.query.filter_by(is_demo=True).first().id
 
-    # Demo showcase accounts cannot interfere with login
+    # Seeded showcase accounts cannot interfere with login
     client = app_ctx.test_client()
     demo_login = client.post(
         "/auth/login",
-        data={"email": "akshaya.renter@demo.rentease.in", "password": "RentalPass123!"},
+        data={"email": "ravinder.rao@demo.rentease.in", "password": "RentalPass123!"},
         follow_redirects=True,
     )
     assert b"Demonstration chat accounts cannot be used for login" in demo_login.data
 
-    # Real user sees Sample Demo Chats populated (with initials/names/badges) & unread badge stays 0
+    # Renter sees populated realistic conversations WITHOUT any visible Demo/Sample labels
     _login(client, "renter@example.com", "Password123!")
     inbox_html = client.get("/chat/").data.decode("utf-8")
-    assert "Sample Demo Chats" in inbox_html
-    assert "Ravinder" in inbox_html
-    assert "Srinivas" in inbox_html
-    assert "Maheshwari" in inbox_html
+    for forbidden_label in ["Sample Demo", "Demo Chat", "Test Conversation", "DEMO"]:
+        assert forbidden_label not in inbox_html
+    assert "Akshaya Sharma" in inbox_html
+    assert "Harika Reddy" in inbox_html
+    assert "Kiran Kumar" in inbox_html
+    assert "Rahul Varma" in inbox_html
+    assert "Sneha Iyer" in inbox_html
     assert "chat-avatar-initials" in inbox_html
     assert "presence-dot is-online" in inbox_html
 
-    # Previewing a demo conversation works read-only (no live composer) and marks preview badge
+    # Opening a seeded conversation renders natural dialogue without Demo labels
     demo_view = client.get(f"/chat/demo/{demo_conv_id}")
     assert demo_view.status_code == 200
     demo_html = demo_view.data.decode("utf-8")
-    assert "Demo Preview:" in demo_html
+    for forbidden_label in ["Sample Demo", "Demo Preview", "DEMO"]:
+        assert forbidden_label not in demo_html
+    assert "Sony Alpha camera" in demo_html
     assert 'id="chat-form"' not in demo_html
 
-    # Real chat endpoint and Socket.IO must reject writes/access to demo conversations
+    # Real chat endpoint and Socket.IO must reject writes/access to internal demo conversations
     assert client.get(f"/chat/{demo_conv_id}").status_code == 403
     assert client.post(f"/chat/{demo_conv_id}", data={"content": "Tamper"}).status_code == 403
 
@@ -386,7 +395,7 @@ def test_demo_chat_seeding_idempotency_and_isolation(app_ctx):
     demo_ack = sio_real.emit("send_chat_message", {"conversation_id": demo_conv_id, "content": "Hello demo"}, callback=True)
     assert demo_ack["ok"] is False
 
-    # Real conversation works normally alongside demo threads & cannot be opened via /chat/demo/<id>
+    # Real conversation works normally alongside seeded threads & cannot be opened via /chat/demo/<id>
     with app_ctx.app_context():
         item_id = Item.query.first().id
     client.get(f"/chat/start/{item_id}")
@@ -400,8 +409,16 @@ def test_demo_chat_seeding_idempotency_and_isolation(app_ctx):
     sio_real.disconnect()
     client.post("/auth/logout")
 
-    # Admin user counts must exclude demo chat users
+    # Owner view sees counterpart unique names (Ravinder, Srinivas, Maheshwari, Kavya, Ananya)
+    _login(client, "owner@example.com", "Password123!")
+    owner_inbox = client.get("/chat/", follow_redirects=True).data.decode("utf-8")
+    assert "Ravinder Rao" in owner_inbox
+    assert "Srinivas Goud" in owner_inbox
+    assert "Maheshwari Devi" in owner_inbox
+    client.post("/auth/logout")
+
+    # Admin user counts must exclude internal demo chat users
     _login(client, "admin@example.com", "AdminPass123!")
     admin_users_html = client.get("/admin/users").data.decode("utf-8")
-    assert "akshaya.renter@demo.rentease.in" not in admin_users_html
+    assert "ravinder.rao@demo.rentease.in" not in admin_users_html
     assert "renter@example.com" in admin_users_html

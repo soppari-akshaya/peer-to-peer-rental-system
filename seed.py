@@ -963,66 +963,122 @@ def _find_catalog_item(keywords):
 
 
 def seed_demo_chat_in_context():
-    """Idempotently seed demo chat-only Indian users and sample renter-owner conversations."""
+    """Idempotently seed sample Indian profiles and realistic rental conversations (internally is_demo=True)."""
     with current_app.app_context():
         db.create_all()
 
         demo_users_spec = [
             {
-                "username": "Akshaya",
-                "email": "akshaya.renter@demo.rentease.in",
+                "username": "Ravinder Rao",
+                "email": "ravinder.rao@demo.rentease.in",
                 "phone_number": "+91 98480 41101",
                 "role": "renter",
-                "location": "Madhapur, Hyderabad - 500081",
-                "bio": "Demo Renter profile showcasing RentEase chat.",
+                "location": "Hitech City, Hyderabad - 500081",
+                "bio": "Photographer and weekend creator based in Hitech City.",
                 "minutes_ago": 2,
             },
             {
-                "username": "Harika",
-                "email": "harika.renter@demo.rentease.in",
-                "phone_number": "+91 98480 41102",
-                "role": "renter",
-                "location": "Gachibowli, Hyderabad - 500032",
-                "bio": "Demo Renter profile showcasing RentEase chat.",
-                "minutes_ago": 18,
-            },
-            {
-                "username": "Kavya",
-                "email": "kavya.renter@demo.rentease.in",
-                "phone_number": "+91 98480 41103",
-                "role": "renter",
-                "location": "Kondapur, Hyderabad - 500084",
-                "bio": "Demo Renter profile showcasing RentEase chat.",
-                "minutes_ago": 45,
-            },
-            {
-                "username": "Ravinder",
-                "email": "ravinder.owner@demo.rentease.in",
+                "username": "Akshaya Sharma",
+                "email": "akshaya.sharma@demo.rentease.in",
                 "phone_number": "+91 98490 51101",
                 "role": "owner",
-                "location": "Hitech City, Hyderabad - 500081",
-                "bio": "Demo Owner sharing cameras and electronics near Hitech City.",
+                "location": "Madhapur, Hyderabad - 500081",
+                "bio": "Sharing camera kits, lenses, and accessories in Madhapur.",
                 "minutes_ago": 1,
             },
             {
-                "username": "Srinivas",
-                "email": "srinivas.owner@demo.rentease.in",
-                "phone_number": "+91 98490 51102",
-                "role": "owner",
-                "location": "Jubilee Hills, Hyderabad - 500033",
-                "bio": "Demo Owner offering two-wheelers and travel gear in Jubilee Hills.",
-                "minutes_ago": 12,
+                "username": "Srinivas Goud",
+                "email": "srinivas.goud@demo.rentease.in",
+                "phone_number": "+91 98480 41102",
+                "role": "renter",
+                "location": "Kukatpally, Hyderabad - 500072",
+                "bio": "Commuter renting two-wheelers across Hyderabad.",
+                "minutes_ago": 5,
             },
             {
-                "username": "Maheshwari",
-                "email": "maheshwari.owner@demo.rentease.in",
-                "phone_number": "+91 98490 51103",
+                "username": "Harika Reddy",
+                "email": "harika.reddy@demo.rentease.in",
+                "phone_number": "+91 98490 51102",
                 "role": "owner",
                 "location": "Kukatpally, Hyderabad - 500072",
-                "bio": "Demo Owner lending laptops, projectors, and study setups in Kukatpally.",
-                "minutes_ago": 64,
+                "bio": "Lending scooters and mobility gear near KPHB Metro.",
+                "minutes_ago": 3,
+            },
+            {
+                "username": "Maheshwari Devi",
+                "email": "maheshwari.devi@demo.rentease.in",
+                "phone_number": "+91 98480 41103",
+                "role": "renter",
+                "location": "Kondapur, Hyderabad - 500084",
+                "bio": "Event organizer renting presentation and AV gear.",
+                "minutes_ago": 34,
+            },
+            {
+                "username": "Kiran Kumar",
+                "email": "kiran.kumar@demo.rentease.in",
+                "phone_number": "+91 98490 51103",
+                "role": "owner",
+                "location": "Gachibowli, Hyderabad - 500032",
+                "bio": "Offering Full HD projectors and event audio setups.",
+                "minutes_ago": 22,
+            },
+            {
+                "username": "Kavya Nair",
+                "email": "kavya.nair@demo.rentease.in",
+                "phone_number": "+91 98480 41104",
+                "role": "renter",
+                "location": "Banjara Hills, Hyderabad - 500034",
+                "bio": "Product manager renting laptops and remote work accessories.",
+                "minutes_ago": 58,
+            },
+            {
+                "username": "Rahul Varma",
+                "email": "rahul.varma@demo.rentease.in",
+                "phone_number": "+91 98490 51104",
+                "role": "owner",
+                "location": "Madhapur, Hyderabad - 500081",
+                "bio": "Providing laptops, monitors, and office setups in Madhapur.",
+                "minutes_ago": 41,
+            },
+            {
+                "username": "Ananya Patel",
+                "email": "ananya.patel@demo.rentease.in",
+                "phone_number": "+91 98480 41105",
+                "role": "renter",
+                "location": "Begumpet, Hyderabad - 500016",
+                "bio": "Architect renting study furniture and work desks.",
+                "minutes_ago": 110,
+            },
+            {
+                "username": "Sneha Iyer",
+                "email": "sneha.iyer@demo.rentease.in",
+                "phone_number": "+91 98490 51105",
+                "role": "owner",
+                "location": "Jubilee Hills, Hyderabad - 500033",
+                "bio": "Home studio owner sharing furniture and WFH tables.",
+                "minutes_ago": 85,
             },
         ]
+
+        expected_emails = {spec["email"] for spec in demo_users_spec}
+
+        # Safely clean up only deprecated sample chat records without touching any real users or chats
+        obsolete_demo_users = User.query.filter(
+            User.is_demo.is_(True),
+            User.email.notin_(expected_emails),
+        ).all()
+        if obsolete_demo_users:
+            obsolete_ids = [u.id for u in obsolete_demo_users]
+            obsolete_convs = Conversation.query.filter(
+                Conversation.is_demo.is_(True),
+                db.or_(Conversation.renter_id.in_(obsolete_ids), Conversation.owner_id.in_(obsolete_ids)),
+            ).all()
+            for oc in obsolete_convs:
+                db.session.delete(oc)
+            db.session.flush()
+            for ou in obsolete_demo_users:
+                db.session.delete(ou)
+            db.session.flush()
 
         now = datetime.utcnow()
         demo_map = {}
@@ -1058,54 +1114,55 @@ def seed_demo_chat_in_context():
 
         conversations_spec = [
             {
-                "renter": "akshaya.renter@demo.rentease.in",
-                "owner": "ravinder.owner@demo.rentease.in",
-                "item_keywords": ["DSLR Camera", "Camera"],
+                "renter": "ravinder.rao@demo.rentease.in",
+                "owner": "akshaya.sharma@demo.rentease.in",
+                "item_keywords": ["DSLR Camera", "Sony Alpha", "Camera"],
                 "messages": [
-                    ("renter", "Hi Ravinder! Is the DSLR Camera available from 19/12/2026 to 21/12/2026?", 180, True),
-                    ("owner", "Hi Akshaya, yes it is available for those dates! Rental is ₹800/day with a ₹2,000 refundable security deposit.", 172, True),
-                    ("renter", "Does it include an extra battery and 64GB SD card? Where is the pickup location?", 160, True),
-                    ("owner", "Yes, 2 batteries, charger, and SD card are included. You can pick it up near Cyber Towers, Hitech City between 9:30 AM and 11:00 AM.", 12, False),
+                    ("renter", "Hi, is the Sony Alpha camera available for this weekend?", 42, True),
+                    ("owner", "Yes, it is available. How many days would you like to rent it?", 35, True),
+                    ("renter", "I need it for two days. Can I pick it up on Saturday morning?", 10, False),
                 ],
             },
             {
-                "renter": "harika.renter@demo.rentease.in",
-                "owner": "srinivas.owner@demo.rentease.in",
-                "item_keywords": ["Scooter", "Royal Enfield", "Bicycle"],
+                "renter": "srinivas.goud@demo.rentease.in",
+                "owner": "harika.reddy@demo.rentease.in",
+                "item_keywords": ["Scooter", "Activa", "Bicycle"],
                 "messages": [
-                    ("renter", "Hello Srinivas, looking to book the vehicle for 5 days starting Monday. Is weekly pricing applicable?", 310, True),
-                    ("owner", "Hi Harika! For a 7-day weekly plan it works out cheaper, or 5 days at the daily rate with full tank handover.", 295, True),
-                    ("owner", "Also, please carry your original driving licence and Aadhaar for quick pickup verification at Jubilee Hills Check Post.", 28, False),
-                    ("owner", "Let me know once your payment is confirmed so I can keep the helmet and RC folder ready!", 25, False),
+                    ("renter", "Hello, is the scooter available for tomorrow?", 145, True),
+                    ("owner", "Yes, it is available. The pickup location is Kukatpally.", 132, True),
+                    ("renter", "Great, what is the security deposit and earliest pickup time?", 125, True),
+                    ("owner", "₹2,000 refundable deposit, and you can collect it near KPHB Metro from 9:00 AM.", 90, True),
                 ],
             },
             {
-                "renter": "kavya.renter@demo.rentease.in",
-                "owner": "maheshwari.owner@demo.rentease.in",
-                "item_keywords": ["Laptop", "HP Laptop", "Study Table"],
-                "messages": [
-                    ("renter", "Hi Maheshwari, can I pick up the HP Laptop tomorrow at 10 AM from Kukatpally Metro Station?", 740, True),
-                    ("owner", "Sure Kavya! At ₹500/day or the weekly rate, I will share the laptop bag, original charger, and test everything during handover.", 720, True),
-                    ("renter", "Thank you! And when is the security deposit refunded on return?", 690, True),
-                    ("owner", "Once we verify the return condition at drop-off, the refundable deposit refund is initiated immediately.", 660, True),
-                ],
-            },
-            {
-                "renter": "akshaya.renter@demo.rentease.in",
-                "owner": "maheshwari.owner@demo.rentease.in",
+                "renter": "maheshwari.devi@demo.rentease.in",
+                "owner": "kiran.kumar@demo.rentease.in",
                 "item_keywords": ["Projector", "Speaker"],
                 "messages": [
-                    ("renter", "Hi Maheshwari, is the Full HD Projector available for our apartment screening this Saturday evening?", 220, True),
-                    ("owner", "Yes Akshaya! ₹600/day with HDMI cable and remote included. Pickup is near KPHB Phase 3, Kukatpally.", 95, False),
+                    ("renter", "Can you please share the projector specifications?", 75, True),
+                    ("owner", "Sure! It supports Full HD resolution and is suitable for presentations.", 24, False),
                 ],
             },
             {
-                "renter": "harika.renter@demo.rentease.in",
-                "owner": "ravinder.owner@demo.rentease.in",
-                "item_keywords": ["Drilling Machine", "Tool Kit", "Cricket"],
+                "renter": "kavya.nair@demo.rentease.in",
+                "owner": "rahul.varma@demo.rentease.in",
+                "item_keywords": ["Laptop", "HP Laptop"],
                 "messages": [
-                    ("renter", "Returned the item cleanly as scheduled at Hitech City. Thanks for the smooth experience!", 1480, True),
-                    ("owner", "Received in great condition, Harika! Deposit refund has been processed. Feel free to book again anytime.", 1440, True),
+                    ("renter", "Hi Rahul, can I book the laptop for a 7-day weekly plan starting Monday?", 340, True),
+                    ("owner", "Hi Kavya! Yes, weekly rate is ₹3,000 including charger and protective sleeve.", 325, True),
+                    ("renter", "Works for me. Does Madhapur Metro Gate 2 at 10 AM suit you for pickup?", 315, True),
+                    ("owner", "Yes, 10 AM at Madhapur Metro works perfectly. See you then!", 290, False),
+                ],
+            },
+            {
+                "renter": "ananya.patel@demo.rentease.in",
+                "owner": "sneha.iyer@demo.rentease.in",
+                "item_keywords": ["Study Table", "Office Chair", "Sofa"],
+                "messages": [
+                    ("renter", "Hello Sneha, does the study table fit inside a hatchback cab?", 1490, True),
+                    ("owner", "Yes! The frame folds flat easily, and pickup is at Jubilee Hills Road No. 36.", 1465, True),
+                    ("renter", "Thank you! Just dropped it back on Sunday evening as scheduled.", 1420, True),
+                    ("owner", "Received in great condition, Ananya! Refundable deposit has been processed.", 1405, True),
                 ],
             },
         ]
@@ -1118,16 +1175,8 @@ def seed_demo_chat_in_context():
             existing = Conversation.query.filter_by(
                 renter_id=renter.id,
                 owner_id=owner.id,
-                item_id=item.id if item else None,
                 is_demo=True,
             ).first()
-            if not existing:
-                # Fallback match in case item lookup wasn't matched identically before
-                existing = Conversation.query.filter_by(
-                    renter_id=renter.id,
-                    owner_id=owner.id,
-                    is_demo=True,
-                ).first()
 
             if not existing:
                 existing = Conversation(
@@ -1140,6 +1189,8 @@ def seed_demo_chat_in_context():
                 )
                 db.session.add(existing)
                 db.session.flush()
+            elif item and existing.item_id != item.id:
+                existing.item_id = item.id
 
             if existing.messages.count() == 0:
                 latest_ts = now

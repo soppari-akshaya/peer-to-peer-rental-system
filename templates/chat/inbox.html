@@ -285,6 +285,15 @@ document.addEventListener("DOMContentLoaded", function () {
         reconnectionAttempts: 20,
         reconnectionDelay: 1000
     });
+    window._renteaseSocket = socket;
+
+    socket.on("force_logout", function (data) {
+        try {
+            socket.disconnect();
+        } catch (e) {}
+        document.documentElement.style.visibility = "hidden";
+        window.location.replace((data && data.redirect_url) || "{{ url_for('auth.login') }}");
+    });
 
     socket.on("user_status_changed", function (data) {
         if (!data || !data.user_id) return;

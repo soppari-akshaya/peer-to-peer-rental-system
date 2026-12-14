@@ -1,7 +1,7 @@
 import os
 import click
-from flask import Flask, redirect, url_for
-from flask_login import current_user
+from flask import Flask, redirect, url_for, request, session, flash
+from flask_login import current_user, logout_user
 from sqlalchemy import text, or_, inspect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -239,12 +239,13 @@ def create_app(config_class=Config):
     def load_user(user_id):
         return db.session.get(User, int(user_id))
 
-    # Prevent browser back-button from showing cached protected pages after logout
+    # Prevent browser back-button and proxies from caching authenticated pages after logout
     @app.after_request
     def add_no_cache_headers(response):
-        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private, max-age=0"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+        response.headers["Vary"] = "Cookie"
         return response
 
     # Context processor for live notification & message badges

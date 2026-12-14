@@ -289,14 +289,23 @@ def google_complete_role():
     })
 
 
+@auth_bp.route("/session-status", methods=["GET"])
+def session_status():
+    """Lightweight session revalidation endpoint used after browser Back/bfcache navigation."""
+    return jsonify({"authenticated": bool(current_user.is_authenticated)})
+
+
 @auth_bp.route("/logout", methods=["GET", "POST"])
-@login_required
 def logout():
-    # Clear custom session keys BEFORE logout_user() so Flask-Login's _remember='clear'
-    # marker survives until after_request deletes the remember_token cookie.
+    uid = current_user.id if current_user.is_authenticated else None
+    if uid:
+        from chat.events import disconnect_user_sockets
+        disconnect_user_sockets(uid)
+
     remember_cookie = current_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
     session.clear()
     logout_user()
+    session.modified = True
     flash("You have been logged out successfully.", "info")
 
     response = redirect(url_for("auth.login"))
@@ -308,6 +317,7 @@ def logout():
         httponly=bool(current_app.config.get("REMEMBER_COOKIE_HTTPONLY", True)),
         samesite=current_app.config.get("REMEMBER_COOKIE_SAMESITE", "Lax"),
     )
+    response.delete_cookie(remember_cookie, path="/")
     return response
 
 

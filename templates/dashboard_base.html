@@ -157,6 +157,42 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+<script>
+(function () {
+    const loginUrl = "{{ url_for('auth.login') }}";
+    const statusUrl = "{{ url_for('auth.session_status') }}";
+
+    function revalidateSession() {
+        fetch(statusUrl, { cache: "no-store", credentials: "same-origin" })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data || !data.authenticated) {
+                    document.documentElement.style.visibility = "hidden";
+                    window.location.replace(loginUrl);
+                }
+            })
+            .catch(function () {});
+    }
+
+    window.addEventListener("pageshow", function (event) {
+        var navEntries = window.performance && performance.getEntriesByType ? performance.getEntriesByType("navigation") : [];
+        var isBackForward = event.persisted || (navEntries.length > 0 && navEntries[0].type === "back_forward");
+        if (isBackForward) {
+            revalidateSession();
+        }
+    });
+
+    document.querySelectorAll('form[action$="/auth/logout"]').forEach(function (form) {
+        form.addEventListener("submit", function () {
+            if (window._renteaseSocket) {
+                try {
+                    window._renteaseSocket.disconnect();
+                } catch (e) {}
+            }
+        });
+    });
+})();
+</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

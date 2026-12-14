@@ -15,9 +15,63 @@ _presence_lock = threading.Lock()
 _user_sids = {}  # user_id -> set(sid)
 
 
+def _is_active_sid(user_id, sid):
+    with _presence_lock:
+        sids = _user_sids.get(user_id)
+        if not sids:
+            return False
+        return True if not sid else sid in sids
+
+
 def is_user_online(user_id):
     with _presence_lock:
         return bool(_user_sids.get(user_id))
+
+
+def disconnect_user_sockets(user_id):
+    """Forcefully close all active Socket.IO connections and rooms for a logged-out user."""
+    if not user_id:
+        return
+
+    with _presence_lock:
+        sids = list(_user_sids.pop(user_id, set()))
+
+    try:
+        from users.models import User
+        u = db.session.get(User, user_id)
+        if u:
+            u.last_seen = datetime.utcnow()
+            db.session.commit()
+            status_text = format_last_seen(u)
+        else:
+            status_text = "Offline"
+    except Exception:
+        db.session.rollback()
+        status_text = "Offline"
+
+    for peer_id in _get_peer_ids(user_id):
+        socketio.emit(
+            "user_status_changed",
+            {"user_id": user_id, "online": False, "status_text": status_text},
+            room=f"user_{peer_id}",
+        )
+        socketio.emit("user_stop_typing", {"user_id": user_id}, room=f"user_{peer_id}")
+
+    for sid in sids:
+        try:
+            socketio.emit("force_logout", {"redirect_url": "/auth/login"}, room=sid)
+        except Exception:
+            pass
+        try:
+            socketio.server.leave_room(sid, f"user_{user_id}", namespace="/")
+            for conv in Conversation.query.filter(
+                Conversation.is_demo.is_(False),
+                or_(Conversation.renter_id == user_id, Conversation.owner_id == user_id),
+            ).all():
+                socketio.server.leave_room(sid, f"conv_{conv.id}", namespace="/")
+            socketio.server.disconnect(sid, namespace="/")
+        except Exception:
+            pass
 
 
 def format_last_seen(user):
@@ -209,7 +263,8 @@ def handle_disconnect():
 
 @socketio.on("join_conversation")
 def handle_join(data):
-    if not current_user.is_authenticated:
+    sid = getattr(request, "sid", None)
+    if not current_user.is_authenticated or not _is_active_sid(current_user.id, sid):
         return {"ok": False, "error": "Unauthorized"}
 
     conv_id = (data or {}).get("conversation_id")
@@ -240,7 +295,8 @@ def handle_leave(data):
 
 @socketio.on("mark_messages_read")
 def handle_mark_read(data):
-    if not current_user.is_authenticated:
+    sid = getattr(request, "sid", None)
+    if not current_user.is_authenticated or not _is_active_sid(current_user.id, sid):
         return
     conv_id = (data or {}).get("conversation_id")
     conv = db.session.get(Conversation, conv_id) if conv_id else None
@@ -256,7 +312,8 @@ def handle_mark_read(data):
 
 @socketio.on("typing")
 def handle_typing(data):
-    if not current_user.is_authenticated:
+    sid = getattr(request, "sid", None)
+    if not current_user.is_authenticated or not _is_active_sid(current_user.id, sid):
         return
     conv_id = (data or {}).get("conversation_id")
     conv = db.session.get(Conversation, conv_id) if conv_id else None
@@ -275,7 +332,8 @@ def handle_typing(data):
 
 @socketio.on("stop_typing")
 def handle_stop_typing(data):
-    if not current_user.is_authenticated:
+    sid = getattr(request, "sid", None)
+    if not current_user.is_authenticated or not _is_active_sid(current_user.id, sid):
         return
     conv_id = (data or {}).get("conversation_id")
     conv = db.session.get(Conversation, conv_id) if conv_id else None
@@ -290,7 +348,8 @@ def handle_stop_typing(data):
 
 @socketio.on("send_chat_message")
 def handle_send_message(data):
-    if not current_user.is_authenticated:
+    sid = getattr(request, "sid", None)
+    if not current_user.is_authenticated or not _is_active_sid(current_user.id, sid):
         return {"ok": False, "error": "Authentication required."}
 
     conv_id = (data or {}).get("conversation_id")

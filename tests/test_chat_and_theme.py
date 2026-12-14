@@ -458,3 +458,123 @@ def test_message_bubble_layout_and_alignment(app_ctx):
     assert "white-space: normal;" in bubble_block
     assert "white-space: pre-wrap;" not in bubble_block
     assert ".chat-bubble-text {\n    white-space: pre-wrap;" in css_resp or ".chat-bubble-text {\r\n    white-space: pre-wrap;" in css_resp
+
+
+def test_logout_and_realtime_chat_security(app_ctx):
+    from chat.events import is_user_online
+
+    # 1. Role logout & direct URL protection for Renter, Owner, and Admin
+    for email, pwd, protected_urls in [
+        ("renter@example.com", "Password123!", ["/users/renter/dashboard", "/chat/", "/bookings/renter", "/payments/renter", "/users/profile"]),
+        ("owner@example.com", "Password123!", ["/users/owner/dashboard", "/chat/", "/bookings/owner", "/users/profile"]),
+        ("admin@example.com", "AdminPass123!", ["/admin/dashboard", "/admin/users", "/users/profile"]),
+    ]:
+        c = app_ctx.test_client()
+        _login(c, email, pwd)
+        status_in = c.get("/auth/session-status").get_json()
+        assert status_in["authenticated"] is True
+
+        # Check anti-cache headers on protected page
+        page = c.get(protected_urls[0])
+        assert page.status_code == 200
+        cc = page.headers.get("Cache-Control", "")
+        assert "no-store" in cc
+        assert "no-cache" in cc
+        assert "private" in cc
+        assert page.headers.get("Vary") == "Cookie"
+
+        out = c.post("/auth/logout", follow_redirects=False)
+        assert out.status_code == 302
+        assert "/auth/login" in out.headers["Location"]
+        assert c.get("/auth/session-status").get_json()["authenticated"] is False
+
+        for url in protected_urls:
+            blocked = c.get(url, follow_redirects=False)
+            assert blocked.status_code == 302
+            assert "/auth/login" in blocked.headers["Location"]
+
+    # 2. Real-time Socket.IO disconnect + chat security + DB history persistence + re-login
+    renter_http = app_ctx.test_client()
+    owner_http = app_ctx.test_client()
+    _login(renter_http, "renter@example.com", "Password123!")
+    _login(owner_http, "owner@example.com", "Password123!")
+
+    with app_ctx.app_context():
+        item_id = Item.query.first().id
+    renter_http.get(f"/chat/start/{item_id}")
+    with app_ctx.app_context():
+        conv = Conversation.query.filter_by(is_demo=False).first()
+        conv_id = conv.id
+        renter_id = conv.renter_id
+
+    sio_renter = socketio.test_client(app_ctx, flask_test_client=renter_http)
+    sio_owner = socketio.test_client(app_ctx, flask_test_client=owner_http)
+    sio_renter.emit("join_conversation", {"conversation_id": conv_id})
+    sio_owner.emit("join_conversation", {"conversation_id": conv_id})
+    assert is_user_online(renter_id) is True
+
+    ack_before = sio_renter.emit("send_chat_message", {"conversation_id": conv_id, "content": "Msg before logout"}, callback=True)
+    assert ack_before["ok"] is True
+    sio_renter.get_received()
+    sio_owner.get_received()
+
+    # Renter logs out -> Socket.IO must force disconnect, remove presence, and reject stale events
+    logout_resp = renter_http.post("/auth/logout", follow_redirects=False)
+    assert logout_resp.status_code == 302
+    assert "/auth/login" in logout_resp.headers["Location"]
+    assert is_user_online(renter_id) is False
+    assert sio_renter.is_connected() is False
+
+    owner_events = [e["name"] for e in sio_owner.get_received()]
+    assert "user_status_changed" in owner_events
+
+    # Owner sends a private message while Renter is logged out -> disconnected socket cannot receive it
+    sio_owner.emit("send_chat_message", {"conversation_id": conv_id, "content": "Private msg while logged out"}, callback=True)
+    assert sio_renter.is_connected() is False
+
+    # Revisit chat URL while logged out -> redirects to Login
+    assert "/auth/login" in renter_http.get(f"/chat/{conv_id}", follow_redirects=False).headers["Location"]
+
+    # Logging back in works, preserves DB message history, and restores real-time chat
+    _login(renter_http, "renter@example.com", "Password123!")
+    reloaded = renter_http.get(f"/chat/{conv_id}")
+    assert reloaded.status_code == 200
+    assert b"Msg before logout" in reloaded.data
+
+    sio_renter2 = socketio.test_client(app_ctx, flask_test_client=renter_http)
+    sio_renter2.emit("join_conversation", {"conversation_id": conv_id})
+    ack_after = sio_renter2.emit("send_chat_message", {"conversation_id": conv_id, "content": "Back online again"}, callback=True)
+    assert ack_after["ok"] is True
+    sio_renter2.disconnect()
+    sio_owner.disconnect()
+
+
+def test_logout_csrf_protection_and_session_cleanup(tmp_path):
+    class CsrfTestConfig(ChatThemeTestConfig):
+        WTF_CSRF_ENABLED = True
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'csrf_logout.db'}"
+
+    csrf_app = create_app(CsrfTestConfig)
+    with csrf_app.app_context():
+        db.create_all()
+        u = User(username="Sai Kiran", email="sai@example.com", phone_number="+91 90000 00001", role="renter", is_active=True)
+        u.set_password("Password123!")
+        db.session.add(u)
+        db.session.commit()
+
+    c = csrf_app.test_client()
+    login_html = c.get("/auth/login").data.decode("utf-8")
+    token = login_html.split("csrf-token")[1].split('content="')[1].split('"')[0]
+    c.post("/auth/login", data={"email": "sai@example.com", "password": "Password123!", "csrf_token": token}, follow_redirects=False)
+    assert c.get("/auth/session-status").get_json()["authenticated"] is True
+
+    # Invalid CSRF token on POST /auth/logout must return 400
+    assert c.post("/auth/logout", data={"csrf_token": "expired-token"}, follow_redirects=False).status_code == 400
+
+    # Valid CSRF token from chat page logs out cleanly and redirects to login
+    chat_html = c.get("/chat/", follow_redirects=True).data.decode("utf-8")
+    chat_token = chat_html.split("csrf-token")[1].split('content="')[1].split('"')[0]
+    res = c.post("/auth/logout", data={"csrf_token": chat_token}, follow_redirects=False)
+    assert res.status_code == 302
+    assert "/auth/login" in res.headers["Location"]
+    assert c.get("/auth/session-status").get_json()["authenticated"] is False

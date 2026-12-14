@@ -317,7 +317,6 @@ def logout():
         httponly=bool(current_app.config.get("REMEMBER_COOKIE_HTTPONLY", True)),
         samesite=current_app.config.get("REMEMBER_COOKIE_SAMESITE", "Lax"),
     )
-    response.delete_cookie(remember_cookie, path="/")
     return response
 
 

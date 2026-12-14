@@ -502,7 +502,20 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     socket.on("disconnect", function () {
-        if (statusBanner) statusBanner.classList.remove("d-none");
+        fetch("{{ url_for('auth.session_status') }}", { cache: "no-store", credentials: "same-origin" })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data || !data.authenticated) {
+                    socket.io.opts.reconnection = false;
+                    document.documentElement.style.visibility = "hidden";
+                    window.location.replace("{{ url_for('auth.login') }}");
+                } else if (statusBanner) {
+                    statusBanner.classList.remove("d-none");
+                }
+            })
+            .catch(function () {
+                if (statusBanner) statusBanner.classList.remove("d-none");
+            });
     });
 
     socket.on("receive_message", function (data) {

@@ -474,7 +474,7 @@ def test_logout_and_realtime_chat_security(app_ctx):
         status_in = c.get("/auth/session-status").get_json()
         assert status_in["authenticated"] is True
 
-        # Check anti-cache headers on protected page
+        # Check anti-cache headers & history/focus session revalidation on protected page
         page = c.get(protected_urls[0])
         assert page.status_code == 200
         cc = page.headers.get("Cache-Control", "")
@@ -482,6 +482,10 @@ def test_logout_and_realtime_chat_security(app_ctx):
         assert "no-cache" in cc
         assert "private" in cc
         assert page.headers.get("Vary") == "Cookie"
+        page_html = page.data.decode("utf-8")
+        assert "/auth/session-status" in page_html
+        assert "pageshow" in page_html
+        assert "visibilitychange" in page_html
 
         out = c.post("/auth/logout", follow_redirects=False)
         assert out.status_code == 302

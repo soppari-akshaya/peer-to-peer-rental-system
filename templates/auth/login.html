@@ -263,6 +263,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!firebase.apps.length) {
             firebase.initializeApp(firebaseConfig);
         }
+        // Clear any stale Firebase client auth state when returning to login after logout
+        try {
+            if (firebase.auth().currentUser) {
+                firebase.auth().signOut().catch(function () {});
+            }
+        } catch (e) {}
     }
 
     // Role card highlight inside modal

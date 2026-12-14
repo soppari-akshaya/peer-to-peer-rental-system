@@ -161,12 +161,19 @@
 (function () {
     const loginUrl = "{{ url_for('auth.login') }}";
     const statusUrl = "{{ url_for('auth.session_status') }}";
+    let lastCheck = 0;
 
-    function revalidateSession() {
+    function revalidateSession(force) {
+        const now = Date.now();
+        if (!force && now - lastCheck < 400) return;
+        lastCheck = now;
         fetch(statusUrl, { cache: "no-store", credentials: "same-origin" })
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data || !data.authenticated) {
+                    if (window._renteaseSocket) {
+                        try { window._renteaseSocket.disconnect(); } catch (e) {}
+                    }
                     document.documentElement.style.visibility = "hidden";
                     window.location.replace(loginUrl);
                 }
@@ -178,14 +185,22 @@
         var navEntries = window.performance && performance.getEntriesByType ? performance.getEntriesByType("navigation") : [];
         var isBackForward = event.persisted || (navEntries.length > 0 && navEntries[0].type === "back_forward");
         if (isBackForward) {
-            revalidateSession();
+            revalidateSession(true);
         }
     });
 
-    document.querySelectorAll('form[action$="/auth/logout"]').forEach(function (form) {
+    document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) revalidateSession(false);
+    });
+    window.addEventListener("focus", function () {
+        revalidateSession(false);
+    });
+
+    document.querySelectorAll('form[action*="/auth/logout"]').forEach(function (form) {
         form.addEventListener("submit", function () {
             if (window._renteaseSocket) {
                 try {
+                    window._renteaseSocket.io.opts.reconnection = false;
                     window._renteaseSocket.disconnect();
                 } catch (e) {}
             }

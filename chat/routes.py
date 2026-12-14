@@ -19,9 +19,16 @@ from utils.helpers import save_chat_attachment
 from extensions import db
 
 
+DEMO_ONLINE_EMAILS = {
+    "akshaya.renter@demo.rentease.in",
+    "ravinder.owner@demo.rentease.in",
+}
+
+
 def _build_conversation_rows(user_id):
     convs = Conversation.query.filter(
-        or_(Conversation.renter_id == user_id, Conversation.owner_id == user_id)
+        Conversation.is_demo.is_(False),
+        or_(Conversation.renter_id == user_id, Conversation.owner_id == user_id),
     ).order_by(Conversation.updated_at.desc(), Conversation.id.desc()).all()
 
     rows = []
@@ -34,6 +41,37 @@ def _build_conversation_rows(user_id):
             "unread": c.unread_count_for(user_id),
             "last_msg": last_msg,
             "online": is_user_online(other.id) if other else False,
+            "is_demo": False,
+        })
+    return rows
+
+
+def _demo_peer_for_viewer(conv):
+    """Pick the highlighted counterparty in a demo thread based on viewer's role."""
+    if current_user.is_authenticated and current_user.role == "owner":
+        return conv.renter, conv.owner
+    return conv.owner, conv.renter
+
+
+def _build_demo_rows():
+    convs = Conversation.query.filter(
+        Conversation.is_demo.is_(True),
+    ).order_by(Conversation.updated_at.desc(), Conversation.id.desc()).all()
+
+    rows = []
+    for c in convs:
+        peer, counterpart = _demo_peer_for_viewer(c)
+        last_msg = c.last_message()
+        is_online = bool(peer and peer.email in DEMO_ONLINE_EMAILS)
+        unread_demo = c.messages.filter(Message.is_read.is_(False)).count()
+        rows.append({
+            "conv": c,
+            "other": peer,
+            "counterpart": counterpart,
+            "unread": unread_demo,
+            "last_msg": last_msg,
+            "online": is_online,
+            "is_demo": True,
         })
     return rows
 
@@ -42,6 +80,7 @@ def _build_conversation_rows(user_id):
 @login_required
 def inbox():
     conv_rows = _build_conversation_rows(current_user.id)
+    demo_rows = _build_demo_rows()
     mobile_list = request.args.get("list") == "1"
 
     if conv_rows and not mobile_list:
@@ -50,12 +89,44 @@ def inbox():
     return render_template(
         "chat/inbox.html",
         conv_rows=conv_rows,
+        demo_rows=demo_rows,
         active_conv=None,
         peer=None,
+        counterpart=None,
         peer_online=False,
         peer_status_text="",
         messages=[],
         mobile_view="list",
+        is_demo_preview=False,
+    )
+
+
+@chat_bp.route("/demo/<int:conv_id>")
+@login_required
+def demo_conversation(conv_id):
+    active_conv = db.session.get(Conversation, conv_id)
+    if not active_conv or not active_conv.is_demo:
+        abort(404)
+
+    conv_rows = _build_conversation_rows(current_user.id)
+    demo_rows = _build_demo_rows()
+    peer, counterpart = _demo_peer_for_viewer(active_conv)
+    peer_online = bool(peer and peer.email in DEMO_ONLINE_EMAILS)
+    peer_status = "Online (Demo)" if peer_online else f"{format_last_seen(peer)} (Demo)"
+    messages = active_conv.messages.all()
+
+    return render_template(
+        "chat/inbox.html",
+        conv_rows=conv_rows,
+        demo_rows=demo_rows,
+        active_conv=active_conv,
+        peer=peer,
+        counterpart=counterpart,
+        peer_online=peer_online,
+        peer_status_text=peer_status,
+        messages=messages,
+        mobile_view="chat",
+        is_demo_preview=True,
     )
 
 
@@ -78,6 +149,7 @@ def start_conversation(item_id):
                 renter_id=booking.renter_id,
                 owner_id=item.owner_id,
                 item_id=item.id,
+                is_demo=False,
             ).first()
             if not conv:
                 conv = Conversation(
@@ -85,6 +157,7 @@ def start_conversation(item_id):
                     owner_id=item.owner_id,
                     item_id=item.id,
                     booking_id=booking.id,
+                    is_demo=False,
                 )
                 db.session.add(conv)
                 db.session.commit()
@@ -93,7 +166,11 @@ def start_conversation(item_id):
                 db.session.commit()
             return redirect(url_for("chat.conversation", conv_id=conv.id))
 
-        conv = Conversation.query.filter_by(owner_id=current_user.id, item_id=item.id).order_by(Conversation.updated_at.desc()).first()
+        conv = Conversation.query.filter_by(
+            owner_id=current_user.id,
+            item_id=item.id,
+            is_demo=False,
+        ).order_by(Conversation.updated_at.desc()).first()
         if conv:
             return redirect(url_for("chat.conversation", conv_id=conv.id))
         flash("No renter messages for this listing yet.", "info")
@@ -103,6 +180,7 @@ def start_conversation(item_id):
         renter_id=current_user.id,
         owner_id=item.owner_id,
         item_id=item.id,
+        is_demo=False,
     ).first()
 
     if not conv:
@@ -111,6 +189,7 @@ def start_conversation(item_id):
             owner_id=item.owner_id,
             item_id=item.id,
             booking_id=booking.id if booking else None,
+            is_demo=False,
         )
         db.session.add(conv)
         db.session.commit()
@@ -128,7 +207,7 @@ def conversation(conv_id):
     if not active_conv:
         abort(404)
 
-    if current_user.id not in (active_conv.renter_id, active_conv.owner_id):
+    if active_conv.is_demo or current_user.id not in (active_conv.renter_id, active_conv.owner_id):
         wants_json = request.is_json or request.headers.get("X-Requested-With") == "fetch"
         if wants_json:
             return jsonify({"success": False, "error": "Unauthorized conversation access."}), 403
@@ -204,18 +283,22 @@ def conversation(conv_id):
     _mark_conversation_messages_read(active_conv, current_user.id)
 
     conv_rows = _build_conversation_rows(current_user.id)
+    demo_rows = _build_demo_rows()
     messages = active_conv.messages.all()
     peer = active_conv.other_user(current_user.id)
 
     return render_template(
         "chat/inbox.html",
         conv_rows=conv_rows,
+        demo_rows=demo_rows,
         active_conv=active_conv,
         peer=peer,
+        counterpart=current_user,
         peer_online=is_user_online(peer.id) if peer else False,
         peer_status_text=format_last_seen(peer),
         messages=messages,
         mobile_view="chat",
+        is_demo_preview=False,
     )
 
 
@@ -227,7 +310,7 @@ def download_attachment(msg_id):
         abort(404)
 
     conv = msg.conversation
-    if not conv or current_user.id not in (conv.renter_id, conv.owner_id):
+    if not conv or conv.is_demo or current_user.id not in (conv.renter_id, conv.owner_id):
         abort(403)
 
     chat_dir = current_app.config.get(

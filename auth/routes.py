@@ -67,6 +67,15 @@ def login():
         email = form.email.data.strip().lower()
         user = User.query.filter_by(email=email).first()
 
+        if user and user.is_demo:
+            flash("Demonstration chat accounts cannot be used for login.", "warning")
+            return render_template(
+                "auth/login.html",
+                form=form,
+                firebase_config=get_firebase_web_config(),
+                firebase_admin_ready=is_firebase_admin_configured(),
+            )
+
         if user and user.check_password(form.password.data):
             if not user.is_active:
                 flash("Your account has been deactivated. Please contact support.", "danger")
@@ -131,6 +140,12 @@ def firebase_login():
         user = User.query.filter_by(email=email).first()
 
     if user:
+        if user.is_demo:
+            return jsonify({
+                "success": False,
+                "error": "Demonstration chat accounts cannot be used for login.",
+            }), 403
+
         if not user.is_active:
             return jsonify({
                 "success": False,

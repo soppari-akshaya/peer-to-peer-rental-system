@@ -1,7 +1,9 @@
+from datetime import datetime, timedelta
 from flask import has_app_context, current_app
 from extensions import db
 from users.models import User
 from items.models import Category, Item, ItemImage, Review
+from chat.models import Conversation, Message
 
 
 def seed_database_in_context():
@@ -947,7 +949,218 @@ def seed_database_in_context():
                 item.review_count = max(1, Review.query.filter_by(item_id=item.id).count())
 
         db.session.commit()
+        seed_demo_chat_in_context()
         print(f"Seeding complete! Categories: {Category.query.count()}, Items: {Item.query.count()}, Users: {User.query.count()}")
+
+
+def _find_catalog_item(keywords):
+    """Find a realistic catalog item matching any keyword cleanly without creating duplicate items."""
+    for kw in keywords:
+        match = Item.query.filter(Item.title.ilike(f"%{kw}%")).first()
+        if match:
+            return match
+    return Item.query.order_by(Item.id.asc()).first()
+
+
+def seed_demo_chat_in_context():
+    """Idempotently seed demo chat-only Indian users and sample renter-owner conversations."""
+    with current_app.app_context():
+        db.create_all()
+
+        demo_users_spec = [
+            {
+                "username": "Akshaya",
+                "email": "akshaya.renter@demo.rentease.in",
+                "phone_number": "+91 98480 41101",
+                "role": "renter",
+                "location": "Madhapur, Hyderabad - 500081",
+                "bio": "Demo Renter profile showcasing RentEase chat.",
+                "minutes_ago": 2,
+            },
+            {
+                "username": "Harika",
+                "email": "harika.renter@demo.rentease.in",
+                "phone_number": "+91 98480 41102",
+                "role": "renter",
+                "location": "Gachibowli, Hyderabad - 500032",
+                "bio": "Demo Renter profile showcasing RentEase chat.",
+                "minutes_ago": 18,
+            },
+            {
+                "username": "Kavya",
+                "email": "kavya.renter@demo.rentease.in",
+                "phone_number": "+91 98480 41103",
+                "role": "renter",
+                "location": "Kondapur, Hyderabad - 500084",
+                "bio": "Demo Renter profile showcasing RentEase chat.",
+                "minutes_ago": 45,
+            },
+            {
+                "username": "Ravinder",
+                "email": "ravinder.owner@demo.rentease.in",
+                "phone_number": "+91 98490 51101",
+                "role": "owner",
+                "location": "Hitech City, Hyderabad - 500081",
+                "bio": "Demo Owner sharing cameras and electronics near Hitech City.",
+                "minutes_ago": 1,
+            },
+            {
+                "username": "Srinivas",
+                "email": "srinivas.owner@demo.rentease.in",
+                "phone_number": "+91 98490 51102",
+                "role": "owner",
+                "location": "Jubilee Hills, Hyderabad - 500033",
+                "bio": "Demo Owner offering two-wheelers and travel gear in Jubilee Hills.",
+                "minutes_ago": 12,
+            },
+            {
+                "username": "Maheshwari",
+                "email": "maheshwari.owner@demo.rentease.in",
+                "phone_number": "+91 98490 51103",
+                "role": "owner",
+                "location": "Kukatpally, Hyderabad - 500072",
+                "bio": "Demo Owner lending laptops, projectors, and study setups in Kukatpally.",
+                "minutes_ago": 64,
+            },
+        ]
+
+        now = datetime.utcnow()
+        demo_map = {}
+        for spec in demo_users_spec:
+            user = User.query.filter_by(email=spec["email"]).first()
+            if not user:
+                user = User(
+                    username=spec["username"],
+                    email=spec["email"],
+                    phone_number=spec["phone_number"],
+                    password_hash=None,
+                    auth_provider="demo",
+                    role=spec["role"],
+                    location=spec["location"],
+                    bio=spec["bio"],
+                    is_active=True,
+                    is_verified=True,
+                    is_demo=True,
+                    last_seen=now - timedelta(minutes=spec["minutes_ago"]),
+                )
+                db.session.add(user)
+                db.session.flush()
+            else:
+                user.username = spec["username"]
+                user.role = spec["role"]
+                user.location = spec["location"]
+                user.password_hash = None
+                user.is_demo = True
+                user.is_verified = True
+                if not user.last_seen:
+                    user.last_seen = now - timedelta(minutes=spec["minutes_ago"])
+            demo_map[spec["email"]] = user
+
+        conversations_spec = [
+            {
+                "renter": "akshaya.renter@demo.rentease.in",
+                "owner": "ravinder.owner@demo.rentease.in",
+                "item_keywords": ["DSLR Camera", "Camera"],
+                "messages": [
+                    ("renter", "Hi Ravinder! Is the DSLR Camera available from 19/12/2026 to 21/12/2026?", 180, True),
+                    ("owner", "Hi Akshaya, yes it is available for those dates! Rental is ₹800/day with a ₹2,000 refundable security deposit.", 172, True),
+                    ("renter", "Does it include an extra battery and 64GB SD card? Where is the pickup location?", 160, True),
+                    ("owner", "Yes, 2 batteries, charger, and SD card are included. You can pick it up near Cyber Towers, Hitech City between 9:30 AM and 11:00 AM.", 12, False),
+                ],
+            },
+            {
+                "renter": "harika.renter@demo.rentease.in",
+                "owner": "srinivas.owner@demo.rentease.in",
+                "item_keywords": ["Scooter", "Royal Enfield", "Bicycle"],
+                "messages": [
+                    ("renter", "Hello Srinivas, looking to book the vehicle for 5 days starting Monday. Is weekly pricing applicable?", 310, True),
+                    ("owner", "Hi Harika! For a 7-day weekly plan it works out cheaper, or 5 days at the daily rate with full tank handover.", 295, True),
+                    ("owner", "Also, please carry your original driving licence and Aadhaar for quick pickup verification at Jubilee Hills Check Post.", 28, False),
+                    ("owner", "Let me know once your payment is confirmed so I can keep the helmet and RC folder ready!", 25, False),
+                ],
+            },
+            {
+                "renter": "kavya.renter@demo.rentease.in",
+                "owner": "maheshwari.owner@demo.rentease.in",
+                "item_keywords": ["Laptop", "HP Laptop", "Study Table"],
+                "messages": [
+                    ("renter", "Hi Maheshwari, can I pick up the HP Laptop tomorrow at 10 AM from Kukatpally Metro Station?", 740, True),
+                    ("owner", "Sure Kavya! At ₹500/day or the weekly rate, I will share the laptop bag, original charger, and test everything during handover.", 720, True),
+                    ("renter", "Thank you! And when is the security deposit refunded on return?", 690, True),
+                    ("owner", "Once we verify the return condition at drop-off, the refundable deposit refund is initiated immediately.", 660, True),
+                ],
+            },
+            {
+                "renter": "akshaya.renter@demo.rentease.in",
+                "owner": "maheshwari.owner@demo.rentease.in",
+                "item_keywords": ["Projector", "Speaker"],
+                "messages": [
+                    ("renter", "Hi Maheshwari, is the Full HD Projector available for our apartment screening this Saturday evening?", 220, True),
+                    ("owner", "Yes Akshaya! ₹600/day with HDMI cable and remote included. Pickup is near KPHB Phase 3, Kukatpally.", 95, False),
+                ],
+            },
+            {
+                "renter": "harika.renter@demo.rentease.in",
+                "owner": "ravinder.owner@demo.rentease.in",
+                "item_keywords": ["Drilling Machine", "Tool Kit", "Cricket"],
+                "messages": [
+                    ("renter", "Returned the item cleanly as scheduled at Hitech City. Thanks for the smooth experience!", 1480, True),
+                    ("owner", "Received in great condition, Harika! Deposit refund has been processed. Feel free to book again anytime.", 1440, True),
+                ],
+            },
+        ]
+
+        for cspec in conversations_spec:
+            renter = demo_map[cspec["renter"]]
+            owner = demo_map[cspec["owner"]]
+            item = _find_catalog_item(cspec["item_keywords"])
+
+            existing = Conversation.query.filter_by(
+                renter_id=renter.id,
+                owner_id=owner.id,
+                item_id=item.id if item else None,
+                is_demo=True,
+            ).first()
+            if not existing:
+                # Fallback match in case item lookup wasn't matched identically before
+                existing = Conversation.query.filter_by(
+                    renter_id=renter.id,
+                    owner_id=owner.id,
+                    is_demo=True,
+                ).first()
+
+            if not existing:
+                existing = Conversation(
+                    renter_id=renter.id,
+                    owner_id=owner.id,
+                    item_id=item.id if item else None,
+                    is_demo=True,
+                    created_at=now - timedelta(minutes=cspec["messages"][0][2]),
+                    updated_at=now - timedelta(minutes=cspec["messages"][-1][2]),
+                )
+                db.session.add(existing)
+                db.session.flush()
+
+            if existing.messages.count() == 0:
+                latest_ts = now
+                for sender_role, text, mins_ago, is_read_flag in cspec["messages"]:
+                    msg_time = now - timedelta(minutes=mins_ago)
+                    latest_ts = msg_time
+                    sender_id = renter.id if sender_role == "renter" else owner.id
+                    db.session.add(Message(
+                        conversation_id=existing.id,
+                        sender_id=sender_id,
+                        content=text,
+                        status="read" if is_read_flag else "delivered",
+                        is_read=is_read_flag,
+                        is_demo=True,
+                        delivered_at=msg_time,
+                        read_at=msg_time if is_read_flag else None,
+                        created_at=msg_time,
+                    ))
+                existing.updated_at = latest_ts
+
+        db.session.commit()
 
 
 def seed_database():

@@ -12,6 +12,7 @@ class Conversation(db.Model):
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     item_id = db.Column(db.Integer, db.ForeignKey("items.id"), nullable=True, index=True)
     booking_id = db.Column(db.Integer, db.ForeignKey("bookings.id"), nullable=True, index=True)
+    is_demo = db.Column(db.Boolean, default=False, nullable=False, index=True)
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True)
@@ -51,6 +52,7 @@ class Message(db.Model):
     # Receipt lifecycle: 'sent', 'delivered', 'read'
     status = db.Column(db.String(20), default="sent", nullable=False)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
+    is_demo = db.Column(db.Boolean, default=False, nullable=False)
     delivered_at = db.Column(db.DateTime, nullable=True)
     read_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
@@ -92,6 +94,7 @@ class Message(db.Model):
             "is_image_attachment": self.is_image_attachment,
             "status": self.effective_status,
             "is_read": bool(self.is_read),
+            "is_demo": bool(self.is_demo),
             "created_at": format_datetime_ist(self.created_at),
             "time_label": self.time_label_ist,
         }

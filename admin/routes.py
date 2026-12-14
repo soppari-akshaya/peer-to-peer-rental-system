@@ -67,9 +67,9 @@ def _get_payment_summary():
 @login_required
 @admin_required
 def dashboard():
-    total_users = User.query.count()
-    total_renters = User.query.filter_by(role="renter").count()
-    total_owners = User.query.filter_by(role="owner").count()
+    total_users = User.query.filter_by(is_demo=False).count()
+    total_renters = User.query.filter_by(role="renter", is_demo=False).count()
+    total_owners = User.query.filter_by(role="owner", is_demo=False).count()
     total_items = Item.query.count()
     active_items = Item.query.filter_by(is_available=True).count()
     total_bookings = Booking.query.count()
@@ -78,7 +78,7 @@ def dashboard():
     open_disputes = Dispute.query.filter(Dispute.status.in_(["Open", "Under Review"])).count()
     total_categories = Category.query.count()
 
-    recent_users = User.query.order_by(User.created_at.desc()).limit(6).all()
+    recent_users = User.query.filter_by(is_demo=False).order_by(User.created_at.desc()).limit(6).all()
     recent_disputes = Dispute.query.order_by(Dispute.created_at.desc()).limit(5).all()
 
     return render_template(
@@ -108,7 +108,7 @@ def dashboard():
 @admin_required
 def users_list():
     q = request.args.get("q", "").strip()
-    query = User.query
+    query = User.query.filter_by(is_demo=False)
     if q:
         pat = f"%{q}%"
         query = query.filter(or_(User.username.ilike(pat), User.email.ilike(pat)))

@@ -1,4 +1,6 @@
+import os
 from datetime import datetime
+from flask import url_for
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from extensions import db
@@ -28,6 +30,7 @@ class User(UserMixin, db.Model):
 
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     is_verified = db.Column(db.Boolean, default=False, nullable=False)
+    is_demo = db.Column(db.Boolean, default=False, nullable=False)
     last_seen = db.Column(db.DateTime, nullable=True)
     
     created_at = db.Column(
@@ -60,6 +63,33 @@ class User(UserMixin, db.Model):
     @property
     def is_admin(self):
         return self.role == "admin"
+
+    @property
+    def full_name(self):
+        return self.username
+
+    @property
+    def initials(self):
+        parts = [p for p in (self.username or "U").strip().split() if p]
+        if len(parts) >= 2:
+            return (parts[0][0] + parts[-1][0]).upper()
+        name = parts[0] if parts else "U"
+        return name[:2].upper()
+
+    @property
+    def avatar_bg_color(self):
+        palette = ["#2563EB", "#0D9488", "#7C3AED", "#DB2777", "#D97706", "#059669"]
+        seed_val = (self.id or sum(ord(c) for c in (self.username or "U"))) % len(palette)
+        return palette[seed_val]
+
+    @property
+    def profile_image_url(self):
+        img = (self.profile_image or "").strip()
+        if not img or img == "default_avatar.png":
+            return None
+        if img.startswith("http://") or img.startswith("https://") or img.startswith("/"):
+            return img
+        return url_for("static", filename=f"uploads/avatars/{os.path.basename(img)}")
 
     def get_dashboard_url(self):
         if self.is_admin:

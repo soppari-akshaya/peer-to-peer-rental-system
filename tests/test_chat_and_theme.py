@@ -331,3 +331,77 @@ def test_light_dark_theme_toggle_present_across_all_views(app_ctx):
     resp = client.get("/admin/dashboard")
     assert resp.status_code == 200
     assert "data-theme-toggle" in resp.data.decode("utf-8")
+
+
+def test_demo_chat_seeding_idempotency_and_isolation(app_ctx):
+    from seed import seed_demo_chat_in_context
+
+    with app_ctx.app_context():
+        seed_demo_chat_in_context()
+        first_users = User.query.filter_by(is_demo=True).count()
+        first_convs = Conversation.query.filter_by(is_demo=True).count()
+        first_msgs = Message.query.filter_by(is_demo=True).count()
+
+        # Re-seeding must be 100% idempotent with zero duplicates
+        seed_demo_chat_in_context()
+        assert User.query.filter_by(is_demo=True).count() == first_users == 6
+        assert Conversation.query.filter_by(is_demo=True).count() == first_convs == 5
+        assert Message.query.filter_by(is_demo=True).count() == first_msgs == 16
+
+        demo_names = {u.username for u in User.query.filter_by(is_demo=True).all()}
+        assert demo_names == {"Akshaya", "Harika", "Kavya", "Ravinder", "Srinivas", "Maheshwari"}
+        demo_conv_id = Conversation.query.filter_by(is_demo=True).first().id
+
+    # Demo showcase accounts cannot interfere with login
+    client = app_ctx.test_client()
+    demo_login = client.post(
+        "/auth/login",
+        data={"email": "akshaya.renter@demo.rentease.in", "password": "RentalPass123!"},
+        follow_redirects=True,
+    )
+    assert b"Demonstration chat accounts cannot be used for login" in demo_login.data
+
+    # Real user sees Sample Demo Chats populated (with initials/names/badges) & unread badge stays 0
+    _login(client, "renter@example.com", "Password123!")
+    inbox_html = client.get("/chat/").data.decode("utf-8")
+    assert "Sample Demo Chats" in inbox_html
+    assert "Ravinder" in inbox_html
+    assert "Srinivas" in inbox_html
+    assert "Maheshwari" in inbox_html
+    assert "chat-avatar-initials" in inbox_html
+    assert "presence-dot is-online" in inbox_html
+
+    # Previewing a demo conversation works read-only (no live composer) and marks preview badge
+    demo_view = client.get(f"/chat/demo/{demo_conv_id}")
+    assert demo_view.status_code == 200
+    demo_html = demo_view.data.decode("utf-8")
+    assert "Demo Preview:" in demo_html
+    assert 'id="chat-form"' not in demo_html
+
+    # Real chat endpoint and Socket.IO must reject writes/access to demo conversations
+    assert client.get(f"/chat/{demo_conv_id}").status_code == 403
+    assert client.post(f"/chat/{demo_conv_id}", data={"content": "Tamper"}).status_code == 403
+
+    sio_real = socketio.test_client(app_ctx, flask_test_client=client)
+    demo_ack = sio_real.emit("send_chat_message", {"conversation_id": demo_conv_id, "content": "Hello demo"}, callback=True)
+    assert demo_ack["ok"] is False
+
+    # Real conversation works normally alongside demo threads & cannot be opened via /chat/demo/<id>
+    with app_ctx.app_context():
+        item_id = Item.query.first().id
+    client.get(f"/chat/start/{item_id}")
+    with app_ctx.app_context():
+        real_conv_id = Conversation.query.filter_by(is_demo=False).first().id
+
+    assert client.get(f"/chat/demo/{real_conv_id}").status_code == 404
+    real_ack = sio_real.emit("send_chat_message", {"conversation_id": real_conv_id, "content": "Real chat alongside demo"}, callback=True)
+    assert real_ack["ok"] is True
+    assert real_ack["message"]["is_demo"] is False
+    sio_real.disconnect()
+    client.post("/auth/logout")
+
+    # Admin user counts must exclude demo chat users
+    _login(client, "admin@example.com", "AdminPass123!")
+    admin_users_html = client.get("/admin/users").data.decode("utf-8")
+    assert "akshaya.renter@demo.rentease.in" not in admin_users_html
+    assert "renter@example.com" in admin_users_html

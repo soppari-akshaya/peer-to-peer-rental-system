@@ -33,7 +33,8 @@ def format_last_seen(user):
 
 def _get_peer_ids(user_id):
     convs = Conversation.query.filter(
-        or_(Conversation.renter_id == user_id, Conversation.owner_id == user_id)
+        Conversation.is_demo.is_(False),
+        or_(Conversation.renter_id == user_id, Conversation.owner_id == user_id),
     ).all()
     peers = set()
     for c in convs:
@@ -76,7 +77,8 @@ def _mark_conversation_messages_read(conv, reader_id):
 def _mark_undelivered_for_user(user_id):
     """Upgrade 'sent' messages addressed to user_id to 'delivered' on Socket.IO connect."""
     convs = Conversation.query.filter(
-        or_(Conversation.renter_id == user_id, Conversation.owner_id == user_id)
+        Conversation.is_demo.is_(False),
+        or_(Conversation.renter_id == user_id, Conversation.owner_id == user_id),
     ).all()
     if not convs:
         return
@@ -212,7 +214,7 @@ def handle_join(data):
 
     conv_id = (data or {}).get("conversation_id")
     conv = db.session.get(Conversation, conv_id) if conv_id else None
-    if not conv or current_user.id not in (conv.renter_id, conv.owner_id):
+    if not conv or conv.is_demo or current_user.id not in (conv.renter_id, conv.owner_id):
         emit("chat_error", {"error": "Unauthorized conversation"})
         return {"ok": False, "error": "Unauthorized conversation"}
 
@@ -242,7 +244,7 @@ def handle_mark_read(data):
         return
     conv_id = (data or {}).get("conversation_id")
     conv = db.session.get(Conversation, conv_id) if conv_id else None
-    if conv and current_user.id in (conv.renter_id, conv.owner_id):
+    if conv and not conv.is_demo and current_user.id in (conv.renter_id, conv.owner_id):
         read_ids = _mark_conversation_messages_read(conv, current_user.id)
         if read_ids:
             emit(
@@ -258,7 +260,7 @@ def handle_typing(data):
         return
     conv_id = (data or {}).get("conversation_id")
     conv = db.session.get(Conversation, conv_id) if conv_id else None
-    if conv and current_user.id in (conv.renter_id, conv.owner_id):
+    if conv and not conv.is_demo and current_user.id in (conv.renter_id, conv.owner_id):
         emit(
             "user_typing",
             {
@@ -277,7 +279,7 @@ def handle_stop_typing(data):
         return
     conv_id = (data or {}).get("conversation_id")
     conv = db.session.get(Conversation, conv_id) if conv_id else None
-    if conv and current_user.id in (conv.renter_id, conv.owner_id):
+    if conv and not conv.is_demo and current_user.id in (conv.renter_id, conv.owner_id):
         emit(
             "user_stop_typing",
             {"conversation_id": conv.id, "user_id": current_user.id},
@@ -299,7 +301,7 @@ def handle_send_message(data):
         return {"ok": False, "error": "Message exceeds 2000 character limit."}
 
     conv = db.session.get(Conversation, conv_id)
-    if not conv or current_user.id not in (conv.renter_id, conv.owner_id):
+    if not conv or conv.is_demo or current_user.id not in (conv.renter_id, conv.owner_id):
         return {"ok": False, "error": "Unauthorized conversation."}
 
     recipient_id = conv.owner_id if current_user.id == conv.renter_id else conv.renter_id

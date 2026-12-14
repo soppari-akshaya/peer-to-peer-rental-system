@@ -781,6 +781,28 @@ body.auth-body {
     font-size: 0.8rem;
 }
 
+.chat-section-label {
+    background-color: var(--surface-subtle);
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+    font-size: 0.72rem;
+}
+
+.chat-avatar-initials {
+    user-select: none;
+    letter-spacing: 0.03em;
+}
+
+.chat-demo-banner {
+    background-color: var(--primary-light);
+    color: var(--text-primary);
+}
+
+.chat-demo-readonly-bar {
+    background-color: var(--surface);
+    border-color: var(--border-color) !important;
+}
+
 .presence-dot {
     position: absolute;
     bottom: 1px;

@@ -46,13 +46,17 @@ def run_safe_migrations():
                     conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(30) NOT NULL DEFAULT 'local'"))
                 if "last_seen" not in ucols:
                     conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMP"))
+                if "is_demo" not in ucols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE"))
                 if ucols.get("password_hash") and not ucols["password_hash"].get("nullable", True):
                     conn.execute(text("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL"))
                 conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_firebase_uid ON users (firebase_uid)"))
             if "conversations" in tables:
                 conn.execute(text("ALTER TABLE conversations ADD COLUMN IF NOT EXISTS booking_id INTEGER"))
+                conn.execute(text("ALTER TABLE conversations ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE"))
             if "messages" in tables:
                 conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'sent'"))
+                conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE"))
                 conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMP"))
                 conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMP"))
                 conn.execute(text("UPDATE messages SET status = 'read' WHERE is_read = TRUE AND status = 'sent'"))
@@ -90,9 +94,11 @@ def run_safe_migrations():
                 has_uid = "firebase_uid" in ucols
                 has_prov = "auth_provider" in ucols
                 has_seen = "last_seen" in ucols
+                has_demo = "is_demo" in ucols
                 uid_expr = "firebase_uid" if has_uid else "NULL"
                 prov_expr = "COALESCE(auth_provider, 'local')" if has_prov else "'local'"
                 seen_expr = "last_seen" if has_seen else "NULL"
+                demo_expr = "COALESCE(is_demo, 0)" if has_demo else "0"
                 conn.execute(text("PRAGMA foreign_keys=OFF"))
                 conn.execute(text("DROP TABLE IF EXISTS users_new"))
                 conn.execute(text("""
@@ -110,6 +116,7 @@ def run_safe_migrations():
                         location VARCHAR(150),
                         is_active BOOLEAN NOT NULL DEFAULT 1,
                         is_verified BOOLEAN NOT NULL DEFAULT 0,
+                        is_demo BOOLEAN NOT NULL DEFAULT 0,
                         last_seen DATETIME,
                         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                         updated_at DATETIME
@@ -118,11 +125,11 @@ def run_safe_migrations():
                 conn.execute(text(f"""
                     INSERT INTO users_new (
                         id, username, email, phone_number, password_hash, firebase_uid, auth_provider,
-                        role, profile_image, bio, location, is_active, is_verified, last_seen, created_at, updated_at
+                        role, profile_image, bio, location, is_active, is_verified, is_demo, last_seen, created_at, updated_at
                     )
                     SELECT
                         id, username, email, phone_number, password_hash, {uid_expr}, {prov_expr},
-                        role, profile_image, bio, location, is_active, is_verified, {seen_expr}, created_at, updated_at
+                        role, profile_image, bio, location, is_active, is_verified, {demo_expr}, {seen_expr}, created_at, updated_at
                     FROM users
                 """))
                 conn.execute(text("DROP TABLE users"))
@@ -131,8 +138,11 @@ def run_safe_migrations():
                 conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_firebase_uid ON users (firebase_uid)"))
                 conn.commit()
                 conn.execute(text("PRAGMA foreign_keys=ON"))
-            elif "last_seen" not in ucols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN last_seen DATETIME"))
+            else:
+                if "last_seen" not in ucols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN last_seen DATETIME"))
+                if "is_demo" not in ucols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT 0"))
                 conn.commit()
 
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(reviews)")).fetchall()]
@@ -176,10 +186,13 @@ def run_safe_migrations():
             ))
             conn.commit()
 
-        # Chat schema additions (booking_id, delivery/read receipts)
+        # Chat schema additions (booking_id, delivery/read receipts, is_demo separation)
         ccols = [row[1] for row in conn.execute(text("PRAGMA table_info(conversations)")).fetchall()]
-        if ccols and "booking_id" not in ccols:
-            conn.execute(text("ALTER TABLE conversations ADD COLUMN booking_id INTEGER"))
+        if ccols:
+            if "booking_id" not in ccols:
+                conn.execute(text("ALTER TABLE conversations ADD COLUMN booking_id INTEGER"))
+            if "is_demo" not in ccols:
+                conn.execute(text("ALTER TABLE conversations ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
 
         mcols = [row[1] for row in conn.execute(text("PRAGMA table_info(messages)")).fetchall()]
@@ -187,6 +200,8 @@ def run_safe_migrations():
             if "status" not in mcols:
                 conn.execute(text("ALTER TABLE messages ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'sent'"))
                 conn.execute(text("UPDATE messages SET status = 'read' WHERE is_read = 1"))
+            if "is_demo" not in mcols:
+                conn.execute(text("ALTER TABLE messages ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT 0"))
             if "delivered_at" not in mcols:
                 conn.execute(text("ALTER TABLE messages ADD COLUMN delivered_at DATETIME"))
             if "read_at" not in mcols:
@@ -243,6 +258,7 @@ def create_app(config_class=Config):
         notif_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
         conv_ids = [
             c.id for c in Conversation.query.filter(
+                Conversation.is_demo.is_(False),
                 or_(Conversation.renter_id == current_user.id, Conversation.owner_id == current_user.id)
             ).all()
         ]
@@ -309,6 +325,7 @@ def create_app(config_class=Config):
 
         if not app.config.get("TESTING"):
             from items.models import Category, Item
+            from chat.models import Conversation
             if Category.query.count() == 0 or Item.query.count() == 0:
                 try:
                     from seed import seed_database_in_context
@@ -316,6 +333,13 @@ def create_app(config_class=Config):
                 except Exception as exc:
                     db.session.rollback()
                     app.logger.error(f"Startup demo seeding failed: {exc}")
+            elif Conversation.query.filter_by(is_demo=True).count() == 0:
+                try:
+                    from seed import seed_demo_chat_in_context
+                    seed_demo_chat_in_context()
+                except Exception as exc:
+                    db.session.rollback()
+                    app.logger.error(f"Startup demo chat seeding failed: {exc}")
 
     @app.cli.command("seed")
     def seed_command():
